@@ -13,11 +13,13 @@ class CanConfigSection extends StatefulWidget {
     required this.gateway,
     required this.canPort,
     this.service,
+    this.initiallyExpanded=false,
   });
 
   final GatewayInfo? gateway;
   final CanPort? canPort;
   final CanConfigService? service;
+  final bool initiallyExpanded;
 
   @override
   State<CanConfigSection> createState() => _CanConfigSectionState();
@@ -113,7 +115,7 @@ class _CanConfigSectionState extends State<CanConfigSection> {
       color: scheme.surfaceContainerLow,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: ExpansionTile(
-        initiallyExpanded: true,
+        initiallyExpanded: widget.initiallyExpanded,
         leading: Icon(
           Icons.settings_input_component_outlined,
           color: scheme.primary,
@@ -233,14 +235,13 @@ class _ConfigRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(child: Text(label)),
-          const SizedBox(width: 12),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
-        ],
+      padding: const EdgeInsets.only(top: 4, bottom: 12),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: label,
+          border: const OutlineInputBorder(),
+        ),
+        child: Text(value),
       ),
     );
   }
