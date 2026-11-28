@@ -58,6 +58,16 @@ void main() {
     expect(find.text('GNSS & Location'), findsOneWidget);
   });
 
+  testWidgets('keeps the CAN configuration section collapsed at first',
+          (tester) async {
+        await _pump(tester, activeGateway: ActiveGatewayController());
+
+        expect(
+          find.text('Connect to a gateway to see its CAN configuration.'),
+          findsNothing,
+        );
+      });
+
   testWidgets('shows the configuration of the active port', (tester) async {
     final activeGateway = ActiveGatewayController()
       ..selectGateway(
@@ -66,6 +76,9 @@ void main() {
       ..selectPort(CanPort(name: 'can0', halName: 'CAN1', enabled: true));
 
     await _pump(tester, activeGateway: activeGateway);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Readers / CAN ports'));
     await tester.pumpAndSettle();
 
     expect(find.text('250 kbit/s'), findsOneWidget);
