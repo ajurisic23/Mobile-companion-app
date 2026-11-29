@@ -14,10 +14,6 @@ class AlertsScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Manage alerts & alert rules',
-            style: textTheme.titleLarge,
-          ),
           const TabBar(
             tabs: [
               Tab(

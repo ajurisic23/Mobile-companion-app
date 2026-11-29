@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-
+import 'package:mobile_companion_app/core/theme/colors.dart';
 import '../models/alert_rule_model.dart';
 
 class AlertRuleCard extends StatelessWidget {
@@ -7,14 +7,12 @@ class AlertRuleCard extends StatelessWidget {
     super.key,
     required this.rule,
     this.unit,
-    this.onToggle,
     this.onEdit,
     this.onDelete,
   });
 
   final AlertRule rule;
   final String? unit;
-  final ValueChanged<bool>? onToggle;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
 
@@ -26,6 +24,17 @@ class AlertRuleCard extends StatelessWidget {
       AlertOperator.lessThanOrEqual => '≤',
       AlertOperator.equal => '=',
       AlertOperator.notEqual => '≠',
+    };
+  }
+
+  (IconData, Color) _severityVisuals(
+      AlertSeverity severity,
+      ColorScheme scheme,
+      ) {
+    return switch (severity) {
+      AlertSeverity.info => (Icons.info_outline_rounded, scheme.primary),
+      AlertSeverity.warning => (Icons.warning_amber_rounded, AppColors.warning),
+      AlertSeverity.critical => (Icons.dangerous_outlined, AppColors.error),
     };
   }
 
@@ -58,6 +67,8 @@ class AlertRuleCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    final (severityIcon, severityColor) =
+    _severityVisuals(rule.severity, scheme);
     final valueText = unit != null && unit!.isNotEmpty
         ? '${_formatNumber(rule.threshold)} $unit'
         : _formatNumber(rule.threshold);
@@ -66,50 +77,35 @@ class AlertRuleCard extends StatelessWidget {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: scheme.outlineVariant),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         child: Row(
           children: [
+            Icon(
+              severityIcon,
+              size: 24,
+              color: severityColor,
+            ),
+            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text.rich(
-                    TextSpan(
-                      style: textTheme.titleMedium?.copyWith(
-                        color: scheme.onSurface,
-                      ),
-                      children: [
-                        TextSpan(text: '${rule.signalName} '),
-                        TextSpan(
-                          text: '${_operatorSymbol(rule.operator)} ',
-                          style: TextStyle(color: scheme.primary),
-                        ),
-                        TextSpan(
-                          text: valueText,
-                          style: TextStyle(color: scheme.primary),
-                        ),
-                      ],
-                    ),
+                  Text(
+                    '${rule.signalName} ${_operatorSymbol(rule.operator)} $valueText',
+                    style: textTheme.titleMedium,
                   ),
                   const SizedBox(height: 4),
                   Text(
                     _formatSubtitle(),
                     style: textTheme.bodySmall?.copyWith(
-                      fontFamily: 'monospace',
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
                 ],
               ),
-            ),
-            const SizedBox(width: 8),
-            Switch(
-              value: rule.isEnabled,
-              onChanged: onToggle,
             ),
             IconButton(
               icon: const Icon(Icons.edit_outlined),
