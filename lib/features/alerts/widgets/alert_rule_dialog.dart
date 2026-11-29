@@ -136,7 +136,6 @@ class _AlertRuleDialogState extends State<AlertRuleDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
     return Dialog(
