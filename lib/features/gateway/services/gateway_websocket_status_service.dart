@@ -35,7 +35,57 @@ class GatewayStatusWebSocketService {
     );
   }
 
+  Future<void> connect({
+    required String host,
+    required int port,
+    required void Function(GatewayStatusMessage status) onStatus,
+    void Function(Object error)? onError,
+    void Function()? onDisconnected,
+  }) async {
+    await disconnect();
 
+    _connectionState = GatewayStatusConnectionState.connecting;
+
+    try {
+      final uri = buildUri(host: host, port: port);
+
+      final channel = WebSocketChannel.connect(uri);
+      _channel = channel;
+
+      await channel.ready;
+
+      if (_channel != channel) {
+        return;
+      }
+
+      _connectionState = GatewayStatusConnectionState.connected;
+
+      _subscription = channel.stream.listen(
+            (data) {
+          final parsed = GatewayStatusMessage.tryFromRawMessage(data.toString());
+          if (parsed != null) {
+            onStatus(parsed);
+          }
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          _cleanup(nextState: GatewayStatusConnectionState.error);
+          onError?.call(error);
+        },
+        onDone: () {
+          final stateAfterClose =
+          _connectionState == GatewayStatusConnectionState.connected
+              ? GatewayStatusConnectionState.disconnected
+              : _connectionState;
+          _cleanup(nextState: stateAfterClose);
+          onDisconnected?.call();
+        },
+        cancelOnError: true,
+      );
+    } catch (e) {
+      _cleanup(nextState: GatewayStatusConnectionState.error);
+      onError?.call(e);
+    }
+  }
 
   void _cleanup({required GatewayStatusConnectionState nextState}) {
     _subscription?.cancel();
