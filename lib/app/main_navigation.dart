@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:mobile_companion_app/features/alerts/screens/alerts_screen.dart';
 import 'package:mobile_companion_app/features/settings/screens/settings_screen.dart';
 
 import 'main_layout.dart';
@@ -26,6 +27,7 @@ class _MainNavigationState extends State<MainNavigation> {
       NavigationTab.gateway => const GatewayScreen(),
       NavigationTab.dashboard => const DashboardScreen(),
       NavigationTab.settings => const SettingsScreen(),
+      NavigationTab.alerts => const AlertsScreen(),
 
       _ => ScreenPlaceholder(title: tab.title),
     };
