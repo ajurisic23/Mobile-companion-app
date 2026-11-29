@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_companion_app/core/widgets/feedback/confirmation_dialog.dart';
 import 'package:mobile_companion_app/features/alerts/widgets/alert_rule_card.dart';
+import 'package:mobile_companion_app/features/alerts/widgets/alert_rule_dialog.dart';
 
 import '../alert_mock_data.dart';
 import '../models/alert_rule_model.dart';
@@ -8,7 +10,7 @@ class AlertRulesTab extends StatelessWidget {
   const AlertRulesTab({super.key});
 
   Future<void> _openRuleDialog(BuildContext context, {AlertRule? rule}) async {
-    // to do
+   await showAlertRuleDialog(context, initialRule: rule);
   }
 
   @override
@@ -55,7 +57,7 @@ class AlertRulesTab extends StatelessWidget {
               return AlertRuleCard(
                 rule: rule,
                 onEdit: () => _openRuleDialog(context, rule: rule),
-                onDelete: () {},
+                onDelete: () => showConfirmationDialog(context, type: DialogType.warning, title: "Delete alert rule?", description: "Are you sure you want to delete the rule for ${rule.signalName}"),
               );
             },
           ),
