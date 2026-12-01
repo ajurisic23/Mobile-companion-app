@@ -1,0 +1,1 @@
+enum FavoritesFilterMode { all, favorites }

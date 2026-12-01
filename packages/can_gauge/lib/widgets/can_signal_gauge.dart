@@ -68,30 +68,31 @@ class CanSignalGauge extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisAlignment: MainAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Tooltip(
-                    message: signal.name,
-                    child: Text(
-                      signal.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                  ),
+            if (onFavoriteToggle != null)
+              Align(
+                alignment: Alignment.topRight,
+                child: FavoriteToggleButton(
+                  isFavorite: signal.isFavorite,
+                  onPressed: onFavoriteToggle,
                 ),
-                if (onFavoriteToggle != null)
-                  FavoriteToggleButton(
-                    isFavorite: signal.isFavorite,
-                    onPressed: onFavoriteToggle,
-                  ),
-              ],
+              ),
+
+            SizedBox(
+              width: double.infinity,
+              child: Tooltip(
+                message: signal.name,
+                child: Text(
+                  signal.name,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             SizedBox(
               width: 110,
               height: 110,

@@ -1,6 +1,6 @@
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../generated/can_module_registry.g.dart';
 import '../../can/state/live_can_controller.dart';
 import '../../can/state/live_signal_store.dart';
@@ -12,6 +12,7 @@ import '../../gateway/widgets/gateway_status_row.dart';
 
 import '../services/live_can_signal_source.dart';
 import 'dashboard_preview_screen.dart';
+import '../state/favorites_controller.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
@@ -36,9 +37,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
 
-    _signalSource = LiveCanSignalSource(
-      context.read<LiveSignalStore>(),
-    );
+    _signalSource = LiveCanSignalSource(context.read<LiveSignalStore>());
   }
 
   @override
@@ -62,17 +61,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
               gateway: gateway,
               selectedPort: selectedPort,
               onSelected: (canPort) async {
-                if (gateway == null ||
-                    !canPort.enabled ||
-                    _isConnecting) {
+                if (gateway == null || !canPort.enabled || _isConnecting) {
                   return;
                 }
 
-                final liveCanController =
-                context.read<LiveCanController>();
+                final liveCanController = context.read<LiveCanController>();
 
-                final signalStore =
-                context.read<LiveSignalStore>();
+                final signalStore = context.read<LiveSignalStore>();
 
                 setState(() {
                   _isConnecting = true;
@@ -123,7 +118,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ],
 
-
             const SizedBox(height: 20),
 
             Expanded(
@@ -134,6 +128,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 hasSelectedPort: selectedPort != null,
                 isConnecting: _isConnecting,
                 connectionFailed: _connectionFailed,
+                favoritesController: context.read<FavoritesController?>(),
+                gatewayHost: gateway?.host,
+                gatewayPort: gateway?.port,
+                canPort: selectedPort?.name,
               ),
             ),
           ],

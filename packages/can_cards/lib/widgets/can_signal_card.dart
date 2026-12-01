@@ -18,24 +18,28 @@ class CanSignalCard extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisAlignment: MainAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    signal.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium,
-                  ),
+            if (onFavoriteToggle != null)
+              Align(
+                alignment: Alignment.topRight,
+                child: FavoriteToggleButton(
+                  isFavorite: signal.isFavorite,
+                  onPressed: onFavoriteToggle,
                 ),
-                if (onFavoriteToggle != null)
-                  FavoriteToggleButton(
-                    isFavorite: signal.isFavorite,
-                    onPressed: onFavoriteToggle,
-                  ),
-              ],
+              ),
+
+            SizedBox(
+              width: double.infinity,
+              child: Tooltip(
+                message: signal.name,
+                child: Text(
+                  signal.name,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
             ),
             const SizedBox(height: 8),
             Wrap(

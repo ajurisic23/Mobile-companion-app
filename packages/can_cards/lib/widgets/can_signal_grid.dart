@@ -18,11 +18,11 @@ class CanSignalGrid extends StatelessWidget {
     return GridView.builder(
       padding: const EdgeInsets.all(16),
       itemCount: signals.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
         crossAxisSpacing: 12,
         mainAxisSpacing: 12,
-        mainAxisExtent: 170,
+        mainAxisExtent: onFavoriteToggle != null ? 220 : 170,
       ),
       itemBuilder: (context, index) {
         final signal = signals[index];

@@ -4,6 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:can_core/can_core.dart';
 
 import '../interfaces/can_signal_source.dart';
+import '../models/favorite_signal_key.dart';
+import '../models/favorites_filter_mode.dart';
+import '../services/favorite_signals_presenter.dart';
+import '../state/favorites_controller.dart';
+import '../widgets/favorites_filter.dart';
 
 class DashboardPreviewScreen extends StatefulWidget {
   const DashboardPreviewScreen({
@@ -14,6 +19,10 @@ class DashboardPreviewScreen extends StatefulWidget {
     this.hasSelectedPort = true,
     this.isConnecting = false,
     this.connectionFailed = false,
+    this.favoritesController,
+    this.gatewayHost,
+    this.gatewayPort,
+    this.canPort,
   });
 
   final CanSignalSource signalSource;
@@ -24,18 +33,29 @@ class DashboardPreviewScreen extends StatefulWidget {
   final bool isConnecting;
   final bool connectionFailed;
 
+  final FavoritesController? favoritesController;
+  final String? gatewayHost;
+  final int? gatewayPort;
+  final String? canPort;
+
   @override
-  State<DashboardPreviewScreen> createState() =>
-      _DashboardPreviewScreenState();
+  State<DashboardPreviewScreen> createState() => _DashboardPreviewScreenState();
 }
 
-class _DashboardPreviewScreenState
-    extends State<DashboardPreviewScreen> {
+class _DashboardPreviewScreenState extends State<DashboardPreviewScreen> {
   String? _selectedViewId;
+
+  FavoritesFilterMode _filter = FavoritesFilterMode.all;
 
   List<SignalDisplayData> _signals = [];
 
   StreamSubscription<List<SignalDisplayData>>? _subscription;
+
+  bool get _favoritesAvailable =>
+      widget.favoritesController != null &&
+      widget.gatewayHost != null &&
+      widget.gatewayPort != null &&
+      widget.canPort != null;
 
   @override
   void initState() {
@@ -51,9 +71,48 @@ class _DashboardPreviewScreenState
   }
 
   @override
+  void didUpdateWidget(covariant DashboardPreviewScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.gatewayHost != widget.gatewayHost ||
+        oldWidget.gatewayPort != widget.gatewayPort ||
+        oldWidget.canPort != widget.canPort) {
+      _filter = FavoritesFilterMode.all;
+    }
+  }
+
+  @override
   void dispose() {
     _subscription?.cancel();
     super.dispose();
+  }
+
+  void _toggleFavorite(String signalTag) {
+    if (!_favoritesAvailable) return;
+
+    final key = FavoriteSignalKey(
+      gatewayHost: widget.gatewayHost!,
+      gatewayPort: widget.gatewayPort!,
+      canPort: widget.canPort!,
+      signalTag: signalTag,
+    );
+
+    widget.favoritesController!.toggleFavorite(key);
+  }
+
+  List<SignalDisplayData> _prepareSignals() {
+    if (!_favoritesAvailable) {
+      return _signals;
+    }
+
+    return FavoriteSignalsPresenter.prepare(
+      signals: _signals,
+      controller: widget.favoritesController!,
+      gatewayHost: widget.gatewayHost!,
+      gatewayPort: widget.gatewayPort!,
+      canPort: widget.canPort!,
+      filter: _filter,
+    );
   }
 
   Widget _buildStatus({
@@ -75,9 +134,7 @@ class _DashboardPreviewScreenState
               const SizedBox(
                 width: 44,
                 height: 44,
-                child: CircularProgressIndicator(
-                  strokeWidth: 3,
-                ),
+                child: CircularProgressIndicator(strokeWidth: 3),
               )
             else
               Icon(
@@ -113,12 +170,21 @@ class _DashboardPreviewScreenState
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable:
+          widget.favoritesController ?? const AlwaysStoppedAnimation<double>(0),
+      builder: (context, child) {
+        return _buildContent();
+      },
+    );
+  }
+
+  Widget _buildContent() {
     if (!widget.hasGateway) {
       return _buildStatus(
         icon: Icons.router_outlined,
         title: 'Select a gateway',
-        description:
-        'Connect to a gateway to access CAN ports.',
+        description: 'Connect to a gateway to access CAN ports.',
       );
     }
 
@@ -126,8 +192,7 @@ class _DashboardPreviewScreenState
       return _buildStatus(
         icon: Icons.cable,
         title: 'Select a CAN port',
-        description:
-        'Choose a CAN port to start receiving live data.',
+        description: 'Choose a CAN port to start receiving live data.',
       );
     }
 
@@ -135,8 +200,7 @@ class _DashboardPreviewScreenState
       return _buildStatus(
         icon: Icons.sync,
         title: 'Connecting...',
-        description:
-        'Establishing a connection to the CAN port.',
+        description: 'Establishing a connection to the CAN port.',
         isLoading: true,
       );
     }
@@ -145,8 +209,7 @@ class _DashboardPreviewScreenState
       return _buildStatus(
         icon: Icons.error_outline,
         title: 'Connection failed',
-        description:
-        'Unable to connect to the selected CAN port.',
+        description: 'Unable to connect to the selected CAN port.',
         isError: true,
       );
     }
@@ -155,8 +218,7 @@ class _DashboardPreviewScreenState
       return _buildStatus(
         icon: Icons.sensors,
         title: 'Waiting for CAN signals...',
-        description:
-        'Waiting for incoming live data.',
+        description: 'Waiting for incoming live data.',
         isLoading: true,
       );
     }
@@ -165,22 +227,21 @@ class _DashboardPreviewScreenState
       return _buildStatus(
         icon: Icons.extension_off_outlined,
         title: 'No signal display modules available.',
-        description:
-        'Add a CAN visualization module to display signals.',
+        description: 'Add a CAN visualization module to display signals.',
       );
     }
 
     final selectedId =
-    _selectedViewId != null &&
-        widget.views.any(
-              (view) => view.id == _selectedViewId,
-        )
+        _selectedViewId != null &&
+            widget.views.any((view) => view.id == _selectedViewId)
         ? _selectedViewId!
         : widget.views.first.id;
 
     final selectedView = widget.views.firstWhere(
-          (view) => view.id == selectedId,
+      (view) => view.id == selectedId,
     );
+
+    final displaySignals = _prepareSignals();
 
     return Column(
       children: [
@@ -191,10 +252,7 @@ class _DashboardPreviewScreenState
               const Expanded(
                 child: Text(
                   'CAN signals:',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
               ),
 
@@ -220,8 +278,30 @@ class _DashboardPreviewScreenState
           ),
         ),
 
+        if (_favoritesAvailable) ...[
+          const SizedBox(height: 4),
+
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FavoritesFilter(
+                selected: _filter,
+                onChanged: (filter) {
+                  setState(() {
+                    _filter = filter;
+                  });
+                },
+              ),
+            ),
+          ),
+        ],
+
         Expanded(
-          child: selectedView.buildView(_signals),
+          child: selectedView.buildView(
+            displaySignals,
+            onFavoriteToggle: _favoritesAvailable ? _toggleFavorite : null,
+          ),
         ),
       ],
     );
