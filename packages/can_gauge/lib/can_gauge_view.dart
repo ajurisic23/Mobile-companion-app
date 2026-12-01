@@ -16,7 +16,13 @@ class CanGaugeView implements CanSignalView {
   IconData get icon => Icons.speed;
 
   @override
-  Widget buildView(List<SignalDisplayData> signals) {
-    return CanSignalGaugeGrid(signals: signals);
+  Widget buildView(
+    List<SignalDisplayData> signals, {
+    ValueChanged<String>? onFavoriteToggle,
+  }) {
+    return CanSignalGaugeGrid(
+      signals: signals,
+      onFavoriteToggle: onFavoriteToggle,
+    );
   }
 }
