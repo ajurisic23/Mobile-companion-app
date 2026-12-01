@@ -63,12 +63,44 @@ class ConfirmationDialog extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 24),
-            PrimaryButton(label: "Save", onPressed: onConfirm ?? () => Navigator.of(context).pop()),
+            PrimaryButton(
+              label: confirmLabel,
+              onPressed: onConfirm ?? () => Navigator.of(context).pop(true),
+            ),
             const SizedBox(height: 8),
-            SecondaryButton(label: "Cancel", onPressed: onCancel ?? () => Navigator.of(context).pop())
+            SecondaryButton(
+              label: cancelLabel,
+              onPressed: onCancel ?? () => Navigator.of(context).pop(false),
+            ),
           ],
         ),
       ),
     );
   }
+}
+
+Future<bool> showConfirmationDialog(
+    BuildContext context, {
+      required DialogType type,
+      required String title,
+      required String description,
+      String confirmLabel = 'Confirm',
+      String cancelLabel = 'Cancel',
+      VoidCallback? onConfirm,
+      VoidCallback? onCancel,
+    }) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (_) => ConfirmationDialog(
+      type: type,
+      title: title,
+      description: description,
+      confirmLabel: confirmLabel,
+      cancelLabel: cancelLabel,
+      onConfirm: onConfirm,
+      onCancel: onCancel,
+    ),
+  );
+
+  return confirmed ?? false;
 }

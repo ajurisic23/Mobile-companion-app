@@ -1,0 +1,48 @@
+import 'models/alert_rule_model.dart';
+
+final List<AlertRule> mockAlertRules = [
+  const AlertRule(
+    id: 'rule-1',
+    gatewayId: 'gw-01',
+    signalName: 'Coolant Temp',
+    operator: AlertOperator.greaterThan,
+    threshold: 100,
+    durationMs: 10000,
+    hysteresis: 2,
+    severity: AlertSeverity.critical,
+    isEnabled: true,
+  ),
+  const AlertRule(
+    id: 'rule-2',
+    gatewayId: 'gw-01',
+    signalName: 'Battery Voltage',
+    operator: AlertOperator.lessThan,
+    threshold: 11.8,
+    durationMs: 5000,
+    hysteresis: 0.3,
+    severity: AlertSeverity.warning,
+    isEnabled: true,
+  ),
+  const AlertRule(
+    id: 'rule-3',
+    gatewayId: 'gw-01',
+    signalName: 'Engine RPM',
+    operator: AlertOperator.greaterThanOrEqual,
+    threshold: 4500,
+    durationMs: 0,
+    hysteresis: 0,
+    severity: AlertSeverity.info,
+    isEnabled: false,
+  ),
+  const AlertRule(
+    id: 'rule-4',
+    gatewayId: 'gw-01',
+    signalName: 'Oil Pressure',
+    operator: AlertOperator.lessThanOrEqual,
+    threshold: 1.5,
+    durationMs: 2500,
+    hysteresis: 0.2,
+    severity: AlertSeverity.critical,
+    isEnabled: true,
+  ),
+];
