@@ -1,0 +1,125 @@
+import 'package:flutter/material.dart';
+import 'package:mobile_companion_app/core/theme/colors.dart';
+import '../models/alert_rule_model.dart';
+
+class AlertRuleCard extends StatelessWidget {
+  const AlertRuleCard({
+    super.key,
+    required this.rule,
+    this.unit,
+    this.onEdit,
+    this.onDelete,
+  });
+
+  final AlertRule rule;
+  final String? unit;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
+
+  String _operatorSymbol(AlertOperator op) {
+    return switch (op) {
+      AlertOperator.greaterThan => '>',
+      AlertOperator.greaterThanOrEqual => '≥',
+      AlertOperator.lessThan => '<',
+      AlertOperator.lessThanOrEqual => '≤',
+      AlertOperator.equal => '=',
+      AlertOperator.notEqual => '≠',
+    };
+  }
+
+  (IconData, Color) _severityVisuals(
+      AlertSeverity severity,
+      ColorScheme scheme,
+      ) {
+    return switch (severity) {
+      AlertSeverity.info => (Icons.info_outline_rounded, scheme.primary),
+      AlertSeverity.warning => (Icons.warning_amber_rounded, AppColors.warning),
+      AlertSeverity.critical => (Icons.dangerous_outlined, AppColors.error),
+    };
+  }
+
+  String _formatNumber(double value) {
+    if (value == value.roundToDouble()) {
+      return value.toInt().toString();
+    }
+    return value.toString();
+  }
+
+  String _formatDuration(int ms) {
+    if (ms <= 0) return 'instant';
+    if (ms % 1000 == 0) {
+      return '${ms ~/ 1000}s';
+    }
+    final seconds = (ms / 1000).toStringAsFixed(1);
+    return '${seconds}s';
+  }
+
+  String _formatSubtitle() {
+    final durationText = rule.durationMs > 0
+        ? 'for ${_formatDuration(rule.durationMs)}'
+        : 'instant';
+    final hysteresisText =
+    rule.hysteresis > 0 ? ' · hyst ${_formatNumber(rule.hysteresis)}' : '';
+    return '$durationText · ${rule.severity.name}$hysteresisText';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final (severityIcon, severityColor) =
+    _severityVisuals(rule.severity, scheme);
+    final valueText = unit != null && unit!.isNotEmpty
+        ? '${_formatNumber(rule.threshold)} $unit'
+        : _formatNumber(rule.threshold);
+
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        child: Row(
+          children: [
+            Icon(
+              severityIcon,
+              size: 24,
+              color: severityColor,
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${rule.signalName} ${_operatorSymbol(rule.operator)} $valueText',
+                    style: textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _formatSubtitle(),
+                    style: textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.edit_outlined),
+              tooltip: 'Edit rule',
+              onPressed: onEdit,
+            ),
+            IconButton(
+              icon: const Icon(Icons.delete_outline),
+              tooltip: 'Delete rule',
+              onPressed: onDelete,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
