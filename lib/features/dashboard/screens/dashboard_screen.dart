@@ -42,7 +42,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
     final activeGateway = context.watch<ActiveGatewayController>();
     final gateway = activeGateway.gateway;
     final selectedPort = activeGateway.port;
@@ -53,10 +52,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Live Dashboard', style: textTheme.titleLarge),
-
-            const SizedBox(height: 24),
-
             CanPortSelector(
               gateway: gateway,
               selectedPort: selectedPort,
