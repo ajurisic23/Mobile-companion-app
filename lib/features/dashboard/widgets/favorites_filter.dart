@@ -17,18 +17,23 @@ class FavoritesFilter extends StatelessWidget {
     final theme = Theme.of(context);
 
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        _buildOption(
-          theme: theme,
-          label: 'All signals',
-          mode: FavoritesFilterMode.all,
+        Flexible(
+          child: _buildOption(
+            theme: theme,
+            label: 'All signals',
+            mode: FavoritesFilterMode.all,
+          ),
         ),
-        const SizedBox(width: 20),
-        _buildOption(
-          theme: theme,
-          label: 'Favorites',
-          mode: FavoritesFilterMode.favorites,
-          icon: Icons.star_border_rounded,
+        const SizedBox(width: 12),
+        Flexible(
+          child: _buildOption(
+            theme: theme,
+            label: 'Favorites',
+            mode: FavoritesFilterMode.favorites,
+            icon: Icons.star_border_rounded,
+          ),
         ),
       ],
     );
@@ -53,7 +58,6 @@ class FavoritesFilter extends StatelessWidget {
         onTap: () => onChanged(mode),
         child: Container(
           constraints: const BoxConstraints(minHeight: 48),
-          alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
           decoration: BoxDecoration(
             border: Border(
@@ -65,21 +69,30 @@ class FavoritesFilter extends StatelessWidget {
               ),
             ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: 18, color: color),
-                const SizedBox(width: 6),
-              ],
-              Text(
-                label,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: color,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 18, color: color),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: color,
+                      fontWeight: isSelected
+                          ? FontWeight.w600
+                          : FontWeight.normal,
+                    ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
