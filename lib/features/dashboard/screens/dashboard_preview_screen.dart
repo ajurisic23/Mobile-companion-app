@@ -9,6 +9,7 @@ import '../models/favorites_filter_mode.dart';
 import '../services/favorite_signals_presenter.dart';
 import '../state/favorites_controller.dart';
 import '../widgets/favorites_filter.dart';
+import '../widgets/favorites_empty_state.dart';
 
 class DashboardPreviewScreen extends StatefulWidget {
   const DashboardPreviewScreen({
@@ -56,6 +57,17 @@ class _DashboardPreviewScreenState extends State<DashboardPreviewScreen> {
       widget.gatewayHost != null &&
       widget.gatewayPort != null &&
       widget.canPort != null;
+
+  bool get _hasFavoritesForCurrentSource {
+    if (!_favoritesAvailable) return false;
+
+    return widget.favoritesController!.favorites.any(
+      (key) =>
+          key.gatewayHost == widget.gatewayHost &&
+          key.gatewayPort == widget.gatewayPort &&
+          key.canPort == widget.canPort,
+    );
+  }
 
   @override
   void initState() {
@@ -214,7 +226,10 @@ class _DashboardPreviewScreenState extends State<DashboardPreviewScreen> {
       );
     }
 
-    if (_signals.isEmpty) {
+    if (_signals.isEmpty &&
+        (!_favoritesAvailable ||
+            _filter == FavoritesFilterMode.all ||
+            widget.views.isEmpty)) {
       return _buildStatus(
         icon: Icons.sensors,
         title: 'Waiting for CAN signals...',
@@ -298,10 +313,24 @@ class _DashboardPreviewScreenState extends State<DashboardPreviewScreen> {
         ],
 
         Expanded(
-          child: selectedView.buildView(
-            displaySignals,
-            onFavoriteToggle: _favoritesAvailable ? _toggleFavorite : null,
-          ),
+          child:
+              _favoritesAvailable &&
+                  _filter == FavoritesFilterMode.favorites &&
+                  displaySignals.isEmpty
+              ? FavoritesEmptyState(
+                  hasFavorites: _hasFavoritesForCurrentSource,
+                  onShowAllSignals: () {
+                    setState(() {
+                      _filter = FavoritesFilterMode.all;
+                    });
+                  },
+                )
+              : selectedView.buildView(
+                  displaySignals,
+                  onFavoriteToggle: _favoritesAvailable
+                      ? _toggleFavorite
+                      : null,
+                ),
         ),
       ],
     );
