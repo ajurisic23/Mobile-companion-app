@@ -7,9 +7,11 @@ class CanSignalGauge extends StatelessWidget {
   const CanSignalGauge({
     super.key,
     required this.signal,
+    this.onFavoriteToggle,
   });
 
   final SignalDisplayData signal;
+  final VoidCallback? onFavoriteToggle;
 
   String _formatValue(String rawValue) {
     final value = double.tryParse(rawValue);
@@ -22,9 +24,7 @@ class CanSignalGauge extends StatelessWidget {
   }
 
   String _formatNumber(double value) {
-    return value
-        .toStringAsFixed(2)
-        .replaceFirst(RegExp(r'\.?0+$'), '');
+    return value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
   }
 
   String _fallbackLabel() {
@@ -54,16 +54,15 @@ class CanSignalGauge extends StatelessWidget {
     final formattedValue = _formatValue(signal.value);
     final hasUnit = signal.unit?.trim().isNotEmpty ?? false;
 
-    final progress =
-    range != null && value != null && value.isFinite
+    final progress = range != null && value != null && value.isFinite
         ? range.normalize(value)
         : null;
 
     final outsideRange =
         range != null &&
-            value != null &&
-            value.isFinite &&
-            (value < range.min || value > range.max);
+        value != null &&
+        value.isFinite &&
+        (value < range.min || value > range.max);
 
     return Card(
       child: Padding(
@@ -71,15 +70,26 @@ class CanSignalGauge extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Tooltip(
-              message: signal.name,
-              child: Text(
-                signal.name,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Tooltip(
+                    message: signal.name,
+                    child: Text(
+                      signal.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ),
+                ),
+                if (onFavoriteToggle != null)
+                  FavoriteToggleButton(
+                    isFavorite: signal.isFavorite,
+                    onPressed: onFavoriteToggle,
+                  ),
+              ],
             ),
             const SizedBox(height: 12),
             SizedBox(
@@ -93,8 +103,7 @@ class CanSignalGauge extends StatelessWidget {
                       child: CircularProgressIndicator(
                         value: 1,
                         strokeWidth: 8,
-                        color: theme
-                            .colorScheme.surfaceContainerHighest,
+                        color: theme.colorScheme.surfaceContainerHighest,
                       ),
                     ),
                     SizedBox.expand(
@@ -107,9 +116,7 @@ class CanSignalGauge extends StatelessWidget {
                     ),
                   ],
                   Padding(
-                    padding: EdgeInsets.all(
-                      progress != null ? 14 : 4,
-                    ),
+                    padding: EdgeInsets.all(progress != null ? 14 : 4),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -125,17 +132,13 @@ class CanSignalGauge extends StatelessWidget {
                           fit: BoxFit.scaleDown,
                           child: Text(
                             formattedValue,
-                            style: theme.textTheme.titleLarge
-                                ?.copyWith(
+                            style: theme.textTheme.titleLarge?.copyWith(
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                         ),
                         if (hasUnit)
-                          Text(
-                            signal.unit!,
-                            style: theme.textTheme.bodySmall,
-                          ),
+                          Text(signal.unit!, style: theme.textTheme.bodySmall),
                       ],
                     ),
                   ),
@@ -146,8 +149,8 @@ class CanSignalGauge extends StatelessWidget {
             Text(
               progress != null && range != null
                   ? '${_formatNumber(range.min)} – '
-                  '${_formatNumber(range.max)}'
-                  '${hasUnit ? ' ${signal.unit}' : ''}'
+                        '${_formatNumber(range.max)}'
+                        '${hasUnit ? ' ${signal.unit}' : ''}'
                   : _fallbackLabel(),
               style: theme.textTheme.bodySmall,
               textAlign: TextAlign.center,

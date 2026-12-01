@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:can_core/can_core.dart';
 
@@ -17,7 +16,10 @@ class CanCardsView implements CanSignalView {
   IconData get icon => Icons.grid_view;
 
   @override
-  Widget buildView(List<SignalDisplayData> signals) {
-    return CanSignalGrid(signals: signals);
+  Widget buildView(
+    List<SignalDisplayData> signals, {
+    ValueChanged<String>? onFavoriteToggle,
+  }) {
+    return CanSignalGrid(signals: signals, onFavoriteToggle: onFavoriteToggle);
   }
 }
