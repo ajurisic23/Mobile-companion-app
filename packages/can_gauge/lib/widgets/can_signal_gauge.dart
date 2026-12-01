@@ -66,7 +66,7 @@ class CanSignalGauge extends StatelessWidget {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(8),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.start,
           children: [
@@ -93,57 +93,65 @@ class CanSignalGauge extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 8),
-            SizedBox(
-              width: 110,
-              height: 110,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  if (progress != null) ...[
-                    SizedBox.expand(
-                      child: CircularProgressIndicator(
-                        value: 1,
-                        strokeWidth: 8,
-                        color: theme.colorScheme.surfaceContainerHighest,
-                      ),
-                    ),
-                    SizedBox.expand(
-                      child: CircularProgressIndicator(
-                        value: progress,
-                        strokeWidth: 8,
-                        strokeCap: StrokeCap.round,
-                        color: theme.colorScheme.primary,
-                      ),
-                    ),
-                  ],
-                  Padding(
-                    padding: EdgeInsets.all(progress != null ? 14 : 4),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (progress == null) ...[
-                          Icon(
-                            Icons.numbers,
-                            color: theme.colorScheme.primary,
-                            size: 24,
-                          ),
-                          const SizedBox(height: 8),
-                        ],
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            formattedValue,
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: SizedBox(
+                  width: 110,
+                  height: 110,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      if (progress != null) ...[
+                        SizedBox.expand(
+                          child: CircularProgressIndicator(
+                            value: 1,
+                            strokeWidth: 8,
+                            color: theme.colorScheme.surfaceContainerHighest,
                           ),
                         ),
-                        if (hasUnit)
-                          Text(signal.unit!, style: theme.textTheme.bodySmall),
+                        SizedBox.expand(
+                          child: CircularProgressIndicator(
+                            value: progress,
+                            strokeWidth: 8,
+                            strokeCap: StrokeCap.round,
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
                       ],
-                    ),
+                      Padding(
+                        padding: EdgeInsets.all(progress != null ? 14 : 4),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (progress == null) ...[
+                              Icon(
+                                Icons.numbers,
+                                color: theme.colorScheme.primary,
+                                size: 24,
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                formattedValue,
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            if (hasUnit)
+                              Text(
+                                signal.unit!,
+                                style: theme.textTheme.bodySmall,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
             const SizedBox(height: 8),
