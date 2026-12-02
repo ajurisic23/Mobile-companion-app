@@ -22,11 +22,11 @@ class CanConfigUpdate {
 
   Map<String, Object> toJson() {
     return {
-      if (enabled != null) 'enabled': enabled!,
-      if (termination != null) 'termination': termination!,
-      if (baudRate != null) 'baudRate': baudRate!,
-      if (activeProfile != null) 'activeProfile': activeProfile!,
-      if (discoveryMode != null) 'discoveryMode': discoveryMode!,
+      'enabled': ?enabled,
+      'termination': ?termination,
+      'baudRate': ?baudRate,
+      'activeProfile': ?activeProfile,
+      'discoveryMode': ?discoveryMode,
     };
   }
 }
