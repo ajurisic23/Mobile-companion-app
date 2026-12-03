@@ -7,6 +7,7 @@ CanConfigUpdate buildCanConfigUpdate({
   required bool termination,
   required bool discoveryMode,
   required int? baudRate,
+  String? activeProfile,
 }) {
   return CanConfigUpdate(
     enabled: enabled != (current.enabled ?? false) ? enabled : null,
@@ -15,5 +16,9 @@ CanConfigUpdate buildCanConfigUpdate({
     discoveryMode:
     discoveryMode != (current.discoveryMode ?? false) ? discoveryMode : null,
     baudRate: baudRate != null && baudRate != current.baudRate ? baudRate : null,
+    activeProfile:
+    activeProfile != null && activeProfile != current.activeProfile
+        ? activeProfile
+        : null,
   );
 }
