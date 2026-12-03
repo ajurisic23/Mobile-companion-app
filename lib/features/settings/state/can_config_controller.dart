@@ -7,6 +7,7 @@ import 'package:mobile_companion_app/features/settings/models/can_reader_config.
 import 'package:mobile_companion_app/features/settings/services/can_config_service.dart';
 import 'package:mobile_companion_app/features/settings/services/profile_service.dart';
 import 'package:mobile_companion_app/features/settings/utils/network_failure_message.dart';
+import 'package:mobile_companion_app/core/network/network_exception.dart';
 
 class CanConfigController extends ChangeNotifier {
   CanConfigController({
@@ -188,7 +189,7 @@ class CanConfigController extends ChangeNotifier {
         return false;
       }
 
-      _saveError = networkFailureMessage(error);
+      _saveError = _saveFailureMessage(error, update);
       _isSaving = false;
       notifyListeners();
       return false;
@@ -204,6 +205,18 @@ class CanConfigController extends ChangeNotifier {
     _saveError = null;
     _saveSucceeded = false;
     _sideEffects = const [];
+  }
+
+  String _saveFailureMessage(Object error, CanConfigUpdate update) {
+    final profileMissing = error is NetworkException &&
+        error.type == NetworkFailureType.badStatus &&
+        error.statusCode == 404 &&
+        update.activeProfile != null;
+
+    if (profileMissing) {
+      return 'The selected profile does not exist on the gateway.';
+    }
+    return networkFailureMessage(error);
   }
 
   void _resetProfiles() {
