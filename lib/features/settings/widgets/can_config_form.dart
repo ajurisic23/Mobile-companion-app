@@ -4,6 +4,7 @@ import 'package:mobile_companion_app/core/widgets/buttons/primary_button.dart';
 import 'package:mobile_companion_app/core/widgets/buttons/secondary_button.dart';
 import 'package:mobile_companion_app/core/widgets/feedback/inline_error.dart';
 import 'package:mobile_companion_app/features/settings/models/can_config_update.dart';
+import 'package:mobile_companion_app/features/settings/models/can_profile.dart';
 import 'package:mobile_companion_app/features/settings/models/can_reader_config.dart';
 import 'package:mobile_companion_app/features/settings/utils/can_config_changes.dart';
 import 'package:mobile_companion_app/features/settings/utils/can_config_validation.dart';
@@ -16,6 +17,10 @@ class CanConfigForm extends StatefulWidget {
     required this.errorMessage,
     required this.onSave,
     required this.onCancel,
+    this.profiles = const [],
+    this.isLoadingProfiles = false,
+    this.profilesError,
+    this.onRetryProfiles,
   });
 
   final CanReaderConfig config;
@@ -23,6 +28,10 @@ class CanConfigForm extends StatefulWidget {
   final String? errorMessage;
   final ValueChanged<CanConfigUpdate> onSave;
   final VoidCallback onCancel;
+  final List<CanProfile> profiles;
+  final bool isLoadingProfiles;
+  final String? profilesError;
+  final VoidCallback? onRetryProfiles;
 
   @override
   State<CanConfigForm> createState() => _CanConfigFormState();
@@ -34,6 +43,7 @@ class _CanConfigFormState extends State<CanConfigForm> {
   late bool _enabled = widget.config.enabled ?? false;
   late bool _termination = widget.config.termination ?? false;
   late bool _discoveryMode = widget.config.discoveryMode ?? false;
+  late String? _profile = widget.config.activeProfile;
   late final TextEditingController _baudRate = TextEditingController(
     text: widget.config.baudRate?.toString() ?? '',
   );
@@ -57,6 +67,7 @@ class _CanConfigFormState extends State<CanConfigForm> {
       termination: _termination,
       discoveryMode: _discoveryMode,
       baudRate: parseBaudRate(_baudRate.text),
+      activeProfile: _profile,
     );
   }
 
@@ -71,6 +82,60 @@ class _CanConfigFormState extends State<CanConfigForm> {
     }
 
     widget.onSave(update);
+  }
+
+  Widget _buildProfileField(bool saving) {
+    final current = widget.config.activeProfile;
+    final profilesError = widget.profilesError;
+    final names = [for (final profile in widget.profiles) profile.name];
+
+    if (names.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _ReadOnlyField(label: 'Active profile', value: current ?? '—'),
+          if (widget.isLoadingProfiles)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text('Loading profiles...'),
+            ),
+          if (profilesError != null) ...[
+            InlineError(message: profilesError),
+            const SizedBox(height: 8),
+            if (widget.onRetryProfiles != null)
+              SecondaryButton(
+                label: 'Reload profiles',
+                onPressed: widget.onRetryProfiles,
+              ),
+            const SizedBox(height: 12),
+          ],
+        ],
+      );
+    }
+
+    if (current != null && !names.contains(current)) {
+      names.insert(0, current);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: DropdownButtonFormField<String>(
+        initialValue: _profile,
+        isExpanded: true,
+        decoration: const InputDecoration(
+          labelText: 'Active profile',
+          border: OutlineInputBorder(),
+        ),
+        items: [
+          for (final name in names)
+            DropdownMenuItem(
+              value: name,
+              child: Text(name, overflow: TextOverflow.ellipsis),
+            ),
+        ],
+        onChanged: saving ? null : (value) => setState(() => _profile = value),
+      ),
+    );
   }
 
   @override
@@ -119,10 +184,7 @@ class _CanConfigFormState extends State<CanConfigForm> {
             validator: validateBaudRate,
           ),
           const SizedBox(height: 16),
-          _ReadOnlyField(
-            label: 'Active profile',
-            value: widget.config.activeProfile ?? '—',
-          ),
+          _buildProfileField(saving),
           _ReadOnlyField(
             label: 'Transceiver power',
             value: _onOff(widget.config.transceiverPower),
