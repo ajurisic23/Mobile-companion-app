@@ -88,7 +88,7 @@ void main() {
 
     await tester.tap(_switch('Discovery mode'));
     await tester.pump();
-    await tester.tap(find.text('Save changes'));
+    await tester.tap(find.text('Save CAN settings'));
     await tester.pump();
 
     expect(sent?.toJson(), {'discoveryMode': true});
@@ -100,7 +100,7 @@ void main() {
 
     await tester.enterText(find.byType(TextFormField), '500000');
     await tester.pump();
-    await tester.tap(find.text('Save changes'));
+    await tester.tap(find.text('Save CAN settings'));
     await tester.pump();
 
     expect(sent?.toJson(), {'baudRate': 500000});
@@ -113,7 +113,7 @@ void main() {
 
         await tester.enterText(find.byType(TextFormField), '5');
         await tester.pump();
-        await tester.tap(find.text('Save changes'));
+        await tester.tap(find.text('Save CAN settings'));
         await tester.pump();
 
         expect(sent, isFalse);
@@ -131,7 +131,7 @@ void main() {
     await tester.pump();
     await tester.enterText(find.byType(TextFormField), '');
     await tester.pump();
-    await tester.tap(find.text('Save changes'));
+    await tester.tap(find.text('Save CAN settings'));
     await tester.pump();
 
     expect(sent, isFalse);
@@ -234,7 +234,7 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.text('custom.json').last);
           await tester.pumpAndSettle();
-          await tester.tap(find.text('Save changes'));
+          await tester.tap(find.text('Save CAN settings'));
           await tester.pump();
 
           expect(sent?.toJson(), {'activeProfile': 'custom.json'});

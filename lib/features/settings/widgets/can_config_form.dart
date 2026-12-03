@@ -194,7 +194,7 @@ class _CanConfigFormState extends State<CanConfigForm> {
             const SizedBox(height: 12),
           ],
           PrimaryButton(
-            label: saving ? 'Saving...' : 'Save changes',
+            label: saving ? 'Saving...' : 'Save CAN settings',
             onPressed: canSave ? _submit : null,
           ),
           const SizedBox(height: 8),

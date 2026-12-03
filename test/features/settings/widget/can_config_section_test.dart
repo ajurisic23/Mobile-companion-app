@@ -354,7 +354,7 @@ void main() {
             (tester) async {
           await openForm(tester);
 
-          expect(find.text('Save changes'), findsOneWidget);
+          expect(find.text('Save CAN settings'), findsOneWidget);
           expect(find.text('Cancel'), findsOneWidget);
           expect(find.text('Edit configuration'), findsNothing);
         });
@@ -367,7 +367,7 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(find.text('Edit configuration'), findsOneWidget);
-          expect(find.text('Save changes'), findsNothing);
+          expect(find.text('Save CAN settings'), findsNothing);
           expect(service.updateCalls, 0);
         });
 
@@ -377,7 +377,7 @@ void main() {
 
           await tester.tap(discoverySwitch());
           await tester.pump();
-          await tester.tap(find.text('Save changes'));
+          await tester.tap(find.text('Save CAN settings'));
           await tester.pumpAndSettle();
 
           expect(service.sentUpdates, [
@@ -395,7 +395,7 @@ void main() {
 
           await tester.tap(discoverySwitch());
           await tester.pump();
-          await tester.tap(find.text('Save changes'));
+          await tester.tap(find.text('Save CAN settings'));
           await tester.pump();
 
           expect(find.text('Saving...'), findsOneWidget);
@@ -413,7 +413,7 @@ void main() {
 
           await tester.tap(discoverySwitch());
           await tester.pump();
-          await tester.tap(find.text('Save changes'));
+          await tester.tap(find.text('Save CAN settings'));
           await tester.pumpAndSettle();
 
           expect(find.text('reader restarted: baud rate changed'), findsOneWidget);
@@ -431,7 +431,7 @@ void main() {
 
           await tester.tap(discoverySwitch());
           await tester.pump();
-          await tester.tap(find.text('Save changes'));
+          await tester.tap(find.text('Save CAN settings'));
           await tester.pumpAndSettle();
 
           expect(
@@ -439,7 +439,7 @@ void main() {
             findsOneWidget,
           );
           expect(find.text('Configuration saved.'), findsNothing);
-          expect(find.text('Save changes'), findsOneWidget);
+          expect(find.text('Save CAN settings'), findsOneWidget);
         });
 
     testWidgets('closes the form when the CAN port changes', (tester) async {
@@ -448,7 +448,7 @@ void main() {
       await _pump(tester, gateway: _gateway, canPort: _can1, service: service);
       await tester.pumpAndSettle();
 
-      expect(find.text('Save changes'), findsNothing);
+      expect(find.text('Save CAN settings'), findsNothing);
       expect(find.text('Edit configuration'), findsOneWidget);
     });
 
@@ -482,7 +482,7 @@ void main() {
       final service = await openForm(tester);
 
       await chooseCustomProfile(tester);
-      await tester.tap(find.text('Save changes'));
+      await tester.tap(find.text('Save CAN settings'));
       await tester.pumpAndSettle();
 
       expect(service.sentUpdates, [
@@ -538,14 +538,14 @@ void main() {
           );
 
           await chooseCustomProfile(tester);
-          await tester.tap(find.text('Save changes'));
+          await tester.tap(find.text('Save CAN settings'));
           await tester.pumpAndSettle();
 
           expect(
             find.text('The selected profile does not exist on the gateway.'),
             findsOneWidget,
           );
-          expect(find.text('Save changes'), findsOneWidget);
+          expect(find.text('Save CAN settings'), findsOneWidget);
         });
   });
 
