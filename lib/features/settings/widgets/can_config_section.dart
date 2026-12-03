@@ -3,8 +3,10 @@ import 'package:mobile_companion_app/core/widgets/buttons/secondary_button.dart'
 import 'package:mobile_companion_app/core/widgets/feedback/inline_error.dart';
 import 'package:mobile_companion_app/features/gateway/models/can_port.dart';
 import 'package:mobile_companion_app/features/gateway/models/gateway_info.dart';
+import 'package:mobile_companion_app/features/settings/models/can_config_update.dart';
 import 'package:mobile_companion_app/features/settings/services/can_config_service.dart';
 import 'package:mobile_companion_app/features/settings/state/can_config_controller.dart';
+import 'package:mobile_companion_app/features/settings/widgets/can_config_form.dart';
 
 class CanConfigSection extends StatefulWidget {
   const CanConfigSection({
@@ -28,6 +30,8 @@ class _CanConfigSectionState extends State<CanConfigSection> {
   late final CanConfigController _controller =
   CanConfigController(service: widget.service);
 
+  bool _editing = false;
+
   @override
   void initState() {
     super.initState();
@@ -37,6 +41,14 @@ class _CanConfigSectionState extends State<CanConfigSection> {
   @override
   void didUpdateWidget(CanConfigSection oldWidget) {
     super.didUpdateWidget(oldWidget);
+
+    final targetChanged = oldWidget.gateway?.host != widget.gateway?.host ||
+        oldWidget.gateway?.port != widget.gateway?.port ||
+        oldWidget.canPort?.name != widget.canPort?.name;
+    if (targetChanged) {
+      _editing = false;
+    }
+
     _controller.setTarget(gateway: widget.gateway, canPort: widget.canPort);
   }
 
@@ -44,6 +56,23 @@ class _CanConfigSectionState extends State<CanConfigSection> {
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  void _startEditing() {
+    _controller.clearSaveResult();
+    setState(() => _editing = true);
+  }
+
+  void _cancelEditing() {
+    _controller.clearSaveResult();
+    setState(() => _editing = false);
+  }
+
+  Future<void> _save(CanConfigUpdate update) async {
+    final saved = await _controller.save(update);
+    if (saved && mounted) {
+      setState(() => _editing = false);
+    }
   }
 
   @override
@@ -125,8 +154,23 @@ class _CanConfigSectionState extends State<CanConfigSection> {
       return const SizedBox.shrink();
     }
 
+    if (_editing) {
+      return CanConfigForm(
+        config: config,
+        isSaving: _controller.isSaving,
+        errorMessage: _controller.saveError,
+        onSave: _save,
+        onCancel: _cancelEditing,
+      );
+    }
+
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_controller.saveSucceeded) ...[
+          _SavedMessage(sideEffects: _controller.sideEffects),
+          const SizedBox(height: 12),
+        ],
         _ConfigRow(label: 'Reader enabled', value: _yesNo(config.enabled)),
         _ConfigRow(label: 'Baud rate', value: config.baudRateLabel ?? '—'),
         _ConfigRow(
@@ -141,6 +185,11 @@ class _CanConfigSectionState extends State<CanConfigSection> {
         _ConfigRow(
           label: 'Transceiver power',
           value: _onOff(config.transceiverPower),
+        ),
+        const SizedBox(height: 4),
+        SecondaryButton(
+          label: 'Edit configuration',
+          onPressed: _startEditing,
         ),
       ],
     );
@@ -169,6 +218,46 @@ class _Message extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Text(text);
+  }
+}
+
+class _SavedMessage extends StatelessWidget {
+  const _SavedMessage({required this.sideEffects});
+
+  final List<String> sideEffects;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = scheme.onPrimaryContainer;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.check_circle_outline, color: color),
+              const SizedBox(width: 8),
+              Text(
+                'Configuration saved.',
+                style: TextStyle(color: color, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+          for (final effect in sideEffects)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, left: 32),
+              child: Text(effect, style: TextStyle(color: color)),
+            ),
+        ],
+      ),
+    );
   }
 }
 
