@@ -8,6 +8,7 @@ import 'package:mobile_companion_app/features/gateway/models/gateway_info.dart';
 import 'package:mobile_companion_app/features/settings/models/can_reader_config.dart';
 import 'package:mobile_companion_app/features/settings/services/can_config_service.dart';
 import 'package:mobile_companion_app/features/settings/widgets/can_config_section.dart';
+import 'package:mobile_companion_app/features/settings/models/can_config_update.dart';
 
 typedef _Handler = Future<CanReaderConfig> Function(
     String host,
@@ -16,10 +17,13 @@ typedef _Handler = Future<CanReaderConfig> Function(
     );
 
 class _FakeCanConfigService extends CanConfigService {
-  _FakeCanConfigService(this._handler);
+  _FakeCanConfigService(this._handler, {this.onUpdate});
 
   final _Handler _handler;
+  final Future<CanReaderConfig> Function(CanConfigUpdate update)? onUpdate;
   int calls = 0;
+  int updateCalls = 0;
+  final List<Map<String, Object>> sentUpdates = [];
 
   @override
   Future<CanReaderConfig> fetchReaderConfig({
@@ -29,6 +33,18 @@ class _FakeCanConfigService extends CanConfigService {
   }) {
     calls++;
     return _handler(host, port, canPort);
+  }
+
+  @override
+  Future<CanReaderConfig> updateReaderConfig({
+    required String host,
+    required int port,
+    required String canPort,
+    required CanConfigUpdate update,
+  }) {
+    updateCalls++;
+    sentUpdates.add(update.toJson());
+    return onUpdate!(update);
   }
 }
 
@@ -55,6 +71,10 @@ Future<void> _pump(
       required CanPort? canPort,
       required CanConfigService service,
     }) {
+  tester.view.physicalSize = const Size(800, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+
   return tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
@@ -237,4 +257,159 @@ void main() {
     expect(find.text('second'), findsOneWidget);
     expect(find.text('first'), findsNothing);
   });
+
+  group('editing', () {
+    const savedConfig = CanReaderConfig(
+      enabled: true,
+      termination: true,
+      transceiverPower: true,
+      baudRate: 250000,
+      activeProfile: 'j1939-default',
+      discoveryMode: true,
+      sideEffects: ['reader restarted: baud rate changed'],
+    );
+
+    Finder discoverySwitch() =>
+        find.widgetWithText(SwitchListTile, 'Discovery mode');
+
+    Future<_FakeCanConfigService> openForm(
+        WidgetTester tester, {
+          Future<CanReaderConfig> Function(CanConfigUpdate update)? onUpdate,
+        }) async {
+      final service = _FakeCanConfigService(
+            (_, _, _) async => _fullConfig,
+        onUpdate: onUpdate ?? (_) async => savedConfig,
+      );
+      await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit configuration'));
+      await tester.pumpAndSettle();
+      return service;
+    }
+
+    testWidgets('offers editing once the configuration is loaded',
+            (tester) async {
+          final service = _FakeCanConfigService((_, _, _) async => _fullConfig);
+
+          await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
+          await tester.pumpAndSettle();
+
+          expect(find.text('Edit configuration'), findsOneWidget);
+        });
+
+    testWidgets('does not offer editing when loading failed', (tester) async {
+      final service = _FakeCanConfigService(
+            (_, _, _) async =>
+        throw const NetworkException(NetworkFailureType.network),
+      );
+
+      await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Edit configuration'), findsNothing);
+    });
+
+    testWidgets('shows the form when Edit configuration is tapped',
+            (tester) async {
+          await openForm(tester);
+
+          expect(find.text('Save changes'), findsOneWidget);
+          expect(find.text('Cancel'), findsOneWidget);
+          expect(find.text('Edit configuration'), findsNothing);
+        });
+
+    testWidgets('returns to the values without saving on Cancel',
+            (tester) async {
+          final service = await openForm(tester);
+
+          await tester.tap(find.text('Cancel'));
+          await tester.pumpAndSettle();
+
+          expect(find.text('Edit configuration'), findsOneWidget);
+          expect(find.text('Save changes'), findsNothing);
+          expect(service.updateCalls, 0);
+        });
+
+    testWidgets('sends the change and shows the saved configuration',
+            (tester) async {
+          final service = await openForm(tester);
+
+          await tester.tap(discoverySwitch());
+          await tester.pump();
+          await tester.tap(find.text('Save changes'));
+          await tester.pumpAndSettle();
+
+          expect(service.sentUpdates, [
+            {'discoveryMode': true},
+          ]);
+          expect(find.text('Configuration saved.'), findsOneWidget);
+          expect(find.text('Edit configuration'), findsOneWidget);
+          expect(find.text('On'), findsNWidgets(3));
+        });
+
+    testWidgets('shows success only after the gateway confirms',
+            (tester) async {
+          final completer = Completer<CanReaderConfig>();
+          await openForm(tester, onUpdate: (_) => completer.future);
+
+          await tester.tap(discoverySwitch());
+          await tester.pump();
+          await tester.tap(find.text('Save changes'));
+          await tester.pump();
+
+          expect(find.text('Saving...'), findsOneWidget);
+          expect(find.text('Configuration saved.'), findsNothing);
+
+          completer.complete(savedConfig);
+          await tester.pumpAndSettle();
+
+          expect(find.text('Configuration saved.'), findsOneWidget);
+        });
+
+    testWidgets('shows the side effects reported by the gateway',
+            (tester) async {
+          await openForm(tester);
+
+          await tester.tap(discoverySwitch());
+          await tester.pump();
+          await tester.tap(find.text('Save changes'));
+          await tester.pumpAndSettle();
+
+          expect(find.text('reader restarted: baud rate changed'), findsOneWidget);
+        });
+
+    testWidgets('keeps the form and shows an error when saving fails',
+            (tester) async {
+          await openForm(
+            tester,
+            onUpdate: (_) async => throw const NetworkException(
+              NetworkFailureType.badStatus,
+              statusCode: 400,
+            ),
+          );
+
+          await tester.tap(discoverySwitch());
+          await tester.pump();
+          await tester.tap(find.text('Save changes'));
+          await tester.pumpAndSettle();
+
+          expect(
+            find.text('The gateway returned an error (status 400).'),
+            findsOneWidget,
+          );
+          expect(find.text('Configuration saved.'), findsNothing);
+          expect(find.text('Save changes'), findsOneWidget);
+        });
+
+    testWidgets('closes the form when the CAN port changes', (tester) async {
+      final service = await openForm(tester);
+
+      await _pump(tester, gateway: _gateway, canPort: _can1, service: service);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Save changes'), findsNothing);
+      expect(find.text('Edit configuration'), findsOneWidget);
+    });
+  });
+
 }
