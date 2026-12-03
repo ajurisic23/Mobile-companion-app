@@ -5,6 +5,7 @@ import 'package:mobile_companion_app/core/widgets/buttons/secondary_button.dart'
 import 'package:mobile_companion_app/features/settings/models/can_config_update.dart';
 import 'package:mobile_companion_app/features/settings/models/can_reader_config.dart';
 import 'package:mobile_companion_app/features/settings/widgets/can_config_form.dart';
+import 'package:mobile_companion_app/features/settings/models/can_profile.dart';
 
 const _config = CanReaderConfig(
   enabled: true,
@@ -22,6 +23,10 @@ Future<void> _pump(
       String? errorMessage,
       ValueChanged<CanConfigUpdate>? onSave,
       VoidCallback? onCancel,
+      List<CanProfile> profiles = const [],
+      bool isLoadingProfiles = false,
+      String? profilesError,
+      VoidCallback? onRetryProfiles,
     }) {
   tester.view.physicalSize = const Size(800, 2400);
   tester.view.devicePixelRatio = 1;
@@ -37,6 +42,10 @@ Future<void> _pump(
             errorMessage: errorMessage,
             onSave: onSave ?? (_) {},
             onCancel: onCancel ?? () {},
+            profiles: profiles,
+            isLoadingProfiles: isLoadingProfiles,
+            profilesError: profilesError,
+            onRetryProfiles: onRetryProfiles,
           ),
         ),
       ),
@@ -173,4 +182,101 @@ void main() {
       findsOneWidget,
     );
   });
+
+  group('profile selection', () {
+    const profiles = [
+      CanProfile(name: 'j1939-default'),
+      CanProfile(name: 'j1939-can0.json', readOnly: true),
+      CanProfile(name: 'custom.json'),
+    ];
+
+    Finder dropdown() => find.byType(DropdownButtonFormField<String>);
+
+    testWidgets('keeps the profile read-only when none are available',
+            (tester) async {
+          await _pump(tester);
+
+          expect(dropdown(), findsNothing);
+          expect(find.text('j1939-default'), findsOneWidget);
+        });
+
+    testWidgets('shows a dropdown with the current profile', (tester) async {
+      await _pump(tester, profiles: profiles);
+
+      expect(dropdown(), findsOneWidget);
+      expect(find.text('Active profile'), findsOneWidget);
+      expect(find.text('j1939-default'), findsOneWidget);
+    });
+
+    testWidgets('still shows a current profile that is not in the list',
+            (tester) async {
+          await _pump(
+            tester,
+            config: const CanReaderConfig(
+              enabled: true,
+              termination: true,
+              baudRate: 250000,
+              activeProfile: 'legacy',
+              discoveryMode: false,
+            ),
+            profiles: profiles,
+          );
+
+          expect(find.text('legacy'), findsOneWidget);
+        });
+
+    testWidgets('sends only the profile when another one is chosen',
+            (tester) async {
+          CanConfigUpdate? sent;
+          await _pump(tester, profiles: profiles, onSave: (update) => sent = update);
+
+          await tester.tap(dropdown());
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('custom.json').last);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Save changes'));
+          await tester.pump();
+
+          expect(sent?.toJson(), {'activeProfile': 'custom.json'});
+        });
+
+    testWidgets('keeps Save disabled until another profile is chosen',
+            (tester) async {
+          await _pump(tester, profiles: profiles);
+
+          expect(_saveAction(tester), isNull);
+        });
+
+    testWidgets('disables the dropdown while saving', (tester) async {
+      await _pump(tester, profiles: profiles, isSaving: true);
+
+      expect(tester.widget<DropdownButtonFormField<String>>(dropdown()).onChanged,
+          isNull);
+    });
+
+    testWidgets('shows that profiles are loading', (tester) async {
+      await _pump(tester, isLoadingProfiles: true);
+
+      expect(find.text('Loading profiles...'), findsOneWidget);
+      expect(dropdown(), findsNothing);
+    });
+
+    testWidgets('shows the error and reloads profiles on request',
+            (tester) async {
+          var reloaded = false;
+          await _pump(
+            tester,
+            profilesError: 'Could not reach the gateway.',
+            onRetryProfiles: () => reloaded = true,
+          );
+
+          expect(find.text('Could not reach the gateway.'), findsOneWidget);
+
+          await tester.tap(find.text('Reload profiles'));
+          await tester.pump();
+
+          expect(reloaded, isTrue);
+        });
+  });
+
 }
