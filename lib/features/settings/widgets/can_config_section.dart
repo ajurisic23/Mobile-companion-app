@@ -3,9 +3,8 @@ import 'package:mobile_companion_app/core/widgets/buttons/secondary_button.dart'
 import 'package:mobile_companion_app/core/widgets/feedback/inline_error.dart';
 import 'package:mobile_companion_app/features/gateway/models/can_port.dart';
 import 'package:mobile_companion_app/features/gateway/models/gateway_info.dart';
-import 'package:mobile_companion_app/features/settings/models/can_reader_config.dart';
 import 'package:mobile_companion_app/features/settings/services/can_config_service.dart';
-import 'package:mobile_companion_app/features/settings/utils/network_failure_message.dart';
+import 'package:mobile_companion_app/features/settings/state/can_config_controller.dart';
 
 class CanConfigSection extends StatefulWidget {
   const CanConfigSection({
@@ -13,7 +12,7 @@ class CanConfigSection extends StatefulWidget {
     required this.gateway,
     required this.canPort,
     this.service,
-    this.initiallyExpanded=false,
+    this.initiallyExpanded = false,
   });
 
   final GatewayInfo? gateway;
@@ -26,83 +25,25 @@ class CanConfigSection extends StatefulWidget {
 }
 
 class _CanConfigSectionState extends State<CanConfigSection> {
-  late final CanConfigService _service = widget.service ?? CanConfigService();
-
-  bool _isLoading = false;
-  CanReaderConfig? _config;
-  String? _errorMessage;
-  int _requestId = 0;
+  late final CanConfigController _controller =
+  CanConfigController(service: widget.service);
 
   @override
   void initState() {
     super.initState();
-    _start();
+    _controller.setTarget(gateway: widget.gateway, canPort: widget.canPort);
   }
 
   @override
   void didUpdateWidget(CanConfigSection oldWidget) {
     super.didUpdateWidget(oldWidget);
-
-    final gatewayChanged = oldWidget.gateway?.host != widget.gateway?.host ||
-        oldWidget.gateway?.port != widget.gateway?.port;
-    final portChanged = oldWidget.canPort?.name != widget.canPort?.name;
-
-    if (gatewayChanged || portChanged) {
-      _start();
-    }
+    _controller.setTarget(gateway: widget.gateway, canPort: widget.canPort);
   }
 
-  void _start() {
-    final gateway = widget.gateway;
-    final canPort = widget.canPort;
-    final requestId = ++_requestId;
-
-    _config = null;
-    _errorMessage = null;
-
-    if (gateway == null || canPort == null) {
-      _isLoading = false;
-      return;
-    }
-
-    _isLoading = true;
-    _fetch(gateway, canPort, requestId);
-  }
-
-  Future<void> _fetch(
-      GatewayInfo gateway,
-      CanPort canPort,
-      int requestId,
-      ) async {
-    try {
-      final config = await _service.fetchReaderConfig(
-        host: gateway.host,
-        port: gateway.port,
-        canPort: canPort.name,
-      );
-
-      if (!mounted || requestId != _requestId) {
-        return;
-      }
-
-      setState(() {
-        _config = config;
-        _isLoading = false;
-      });
-    } catch (error) {
-      if (!mounted || requestId != _requestId) {
-        return;
-      }
-
-      setState(() {
-        _errorMessage = networkFailureMessage(error);
-        _isLoading = false;
-      });
-    }
-  }
-
-  void _retry() {
-    setState(_start);
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 
   @override
@@ -130,7 +71,12 @@ class _CanConfigSectionState extends State<CanConfigSection> {
               : 'Reader configuration of ${canPort.name}',
         ),
         childrenPadding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-        children: [_buildBody()],
+        children: [
+          ListenableBuilder(
+            listenable: _controller,
+            builder: (context, _) => _buildBody(),
+          ),
+        ],
       ),
     );
   }
@@ -148,7 +94,7 @@ class _CanConfigSectionState extends State<CanConfigSection> {
       );
     }
 
-    if (_isLoading) {
+    if (_controller.isLoading) {
       return const Row(
         children: [
           SizedBox(
@@ -162,19 +108,19 @@ class _CanConfigSectionState extends State<CanConfigSection> {
       );
     }
 
-    final errorMessage = _errorMessage;
+    final errorMessage = _controller.loadError;
     if (errorMessage != null) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           InlineError(message: errorMessage),
           const SizedBox(height: 12),
-          SecondaryButton(label: 'Try again', onPressed: _retry),
+          SecondaryButton(label: 'Try again', onPressed: _controller.load),
         ],
       );
     }
 
-    final config = _config;
+    final config = _controller.config;
     if (config == null) {
       return const SizedBox.shrink();
     }
