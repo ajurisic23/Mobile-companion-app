@@ -549,4 +549,143 @@ void main() {
         });
   });
 
+  group('refreshing', () {
+    const fasterConfig = CanReaderConfig(
+      enabled: true,
+      termination: true,
+      transceiverPower: true,
+      baudRate: 500000,
+      activeProfile: 'j1939-default',
+      discoveryMode: false,
+    );
+
+    const interval = Duration(seconds: 10);
+
+    testWidgets('refreshes the values after the interval', (tester) async {
+      var fetches = 0;
+      final service = _FakeCanConfigService((_, _, _) async {
+        fetches++;
+        return fetches == 1 ? _fullConfig : fasterConfig;
+      });
+
+      await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
+      await tester.pumpAndSettle();
+      expect(find.text('250 kbit/s'), findsOneWidget);
+
+      await tester.pump(interval);
+      await tester.pump();
+
+      expect(find.text('500 kbit/s'), findsOneWidget);
+      expect(find.text('250 kbit/s'), findsNothing);
+    });
+
+    testWidgets('keeps the values visible while refreshing', (tester) async {
+      final completer = Completer<CanReaderConfig>();
+      var fetches = 0;
+      final service = _FakeCanConfigService((_, _, _) {
+        fetches++;
+        return fetches == 1 ? Future.value(_fullConfig) : completer.future;
+      });
+
+      await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
+      await tester.pumpAndSettle();
+
+      await tester.pump(interval);
+      await tester.pump();
+
+      expect(find.text('Loading CAN configuration...'), findsNothing);
+      expect(find.text('250 kbit/s'), findsOneWidget);
+
+      completer.complete(_fullConfig);
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('keeps the old values when a refresh fails', (tester) async {
+      var fetches = 0;
+      final service = _FakeCanConfigService((_, _, _) async {
+        fetches++;
+        if (fetches == 1) {
+          return _fullConfig;
+        }
+        throw const NetworkException(NetworkFailureType.network);
+      });
+
+      await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
+      await tester.pumpAndSettle();
+
+      await tester.pump(interval);
+      await tester.pump();
+
+      expect(find.text('250 kbit/s'), findsOneWidget);
+      expect(find.text('Try again'), findsNothing);
+    });
+
+    testWidgets('does not refresh while the form is open', (tester) async {
+      final service = _FakeCanConfigService((_, _, _) async => _fullConfig);
+
+      await _pump(
+        tester,
+        gateway: _gateway,
+        canPort: _can0,
+        service: service,
+        profileService: _FakeProfileService(),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit configuration'));
+      await tester.pumpAndSettle();
+
+      await tester.pump(interval);
+      await tester.pump(interval);
+
+      expect(service.calls, 1);
+    });
+
+    testWidgets('does not refresh while collapsed and refreshes on opening',
+            (tester) async {
+          final service = _FakeCanConfigService((_, _, _) async => _fullConfig);
+
+          await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.text('Readers / CAN ports'));
+          await tester.pumpAndSettle();
+          await tester.pump(interval);
+          expect(service.calls, 1);
+
+          await tester.tap(find.text('Readers / CAN ports'));
+          await tester.pumpAndSettle();
+          expect(service.calls, 2);
+        });
+
+    testWidgets('loads the configuration again when Refresh is tapped',
+            (tester) async {
+          var fetches = 0;
+          final service = _FakeCanConfigService((_, _, _) async {
+            fetches++;
+            return fetches == 1 ? _fullConfig : fasterConfig;
+          });
+
+          await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.text('Refresh'));
+          await tester.pumpAndSettle();
+
+          expect(service.calls, 2);
+          expect(find.text('500 kbit/s'), findsOneWidget);
+        });
+
+    testWidgets('stops refreshing once it is removed', (tester) async {
+      final service = _FakeCanConfigService((_, _, _) async => _fullConfig);
+
+      await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 30));
+
+      expect(service.calls, 1);
+    });
+  });
+
 }
