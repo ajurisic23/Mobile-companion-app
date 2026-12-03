@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mobile_companion_app/core/widgets/buttons/secondary_button.dart';
 import 'package:mobile_companion_app/core/widgets/feedback/inline_error.dart';
@@ -17,6 +19,7 @@ class CanConfigSection extends StatefulWidget {
     this.service,
     this.profileService,
     this.initiallyExpanded = false,
+    this.refreshInterval = const Duration(seconds: 10),
   });
 
   final GatewayInfo? gateway;
@@ -24,6 +27,7 @@ class CanConfigSection extends StatefulWidget {
   final CanConfigService? service;
   final ProfileService? profileService;
   final bool initiallyExpanded;
+  final Duration? refreshInterval;
 
   @override
   State<CanConfigSection> createState() => _CanConfigSectionState();
@@ -35,12 +39,19 @@ class _CanConfigSectionState extends State<CanConfigSection> {
     profileService: widget.profileService,
   );
 
+  late bool _expanded = widget.initiallyExpanded;
   bool _editing = false;
+  Timer? _timer;
 
   @override
   void initState() {
     super.initState();
     _controller.setTarget(gateway: widget.gateway, canPort: widget.canPort);
+
+    final interval = widget.refreshInterval;
+    if (interval != null) {
+      _timer = Timer.periodic(interval, (_) => _refreshQuietly());
+    }
   }
 
   @override
@@ -59,8 +70,20 @@ class _CanConfigSectionState extends State<CanConfigSection> {
 
   @override
   void dispose() {
+    _timer?.cancel();
     _controller.dispose();
     super.dispose();
+  }
+
+  void _refreshQuietly() {
+    if (_expanded && !_editing) {
+      _controller.refresh();
+    }
+  }
+
+  void _onExpansionChanged(bool expanded) {
+    _expanded = expanded;
+    _refreshQuietly();
   }
 
   void _startEditing() {
@@ -92,6 +115,7 @@ class _CanConfigSectionState extends State<CanConfigSection> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: ExpansionTile(
         initiallyExpanded: widget.initiallyExpanded,
+        onExpansionChanged: _onExpansionChanged,
         leading: Icon(
           Icons.settings_input_component_outlined,
           color: scheme.primary,
@@ -201,6 +225,8 @@ class _CanConfigSectionState extends State<CanConfigSection> {
           label: 'Edit configuration',
           onPressed: _startEditing,
         ),
+        const SizedBox(height: 8),
+        SecondaryButton(label: 'Refresh', onPressed: _controller.load),
       ],
     );
   }
