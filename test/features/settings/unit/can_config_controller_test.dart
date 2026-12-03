@@ -8,6 +8,8 @@ import 'package:mobile_companion_app/features/settings/models/can_config_update.
 import 'package:mobile_companion_app/features/settings/models/can_reader_config.dart';
 import 'package:mobile_companion_app/features/settings/services/can_config_service.dart';
 import 'package:mobile_companion_app/features/settings/state/can_config_controller.dart';
+import 'package:mobile_companion_app/features/settings/models/can_profile.dart';
+import 'package:mobile_companion_app/features/settings/services/profile_service.dart';
 
 const _initial = CanReaderConfig(
   enabled: true,
@@ -61,6 +63,46 @@ class _FakeService extends CanConfigService {
     sentUpdates.add(update.toJson());
     return _onUpdate(canPort, update);
   }
+}
+
+const _profiles = [
+  CanProfile(name: 'j1939-can0.json', kind: 'template', readOnly: true),
+  CanProfile(name: 'custom.json', kind: 'user'),
+];
+
+class _FakeProfileService extends ProfileService {
+  _FakeProfileService([Future<List<CanProfile>> Function()? onFetch])
+      : _onFetch = onFetch ?? (() async => _profiles);
+
+  final Future<List<CanProfile>> Function() _onFetch;
+  int calls = 0;
+
+  @override
+  Future<List<CanProfile>> fetchProfiles({
+    required String host,
+    required int port,
+  }) {
+    calls++;
+    return _onFetch();
+  }
+}
+
+final _otherGateway = GatewayInfo(
+  name: 'Other gateway',
+  host: '192.168.0.101',
+  port: 10000,
+);
+
+Future<CanConfigController> _loadedControllerWith(
+    _FakeProfileService profileService,
+    ) async {
+  final controller = CanConfigController(
+    service: _FakeService(),
+    profileService: profileService,
+  );
+  addTearDown(controller.dispose);
+  await controller.setTarget(gateway: _gateway, canPort: _can0);
+  return controller;
 }
 
 final _gateway = GatewayInfo(
@@ -340,4 +382,164 @@ void main() {
       expect(controller.sideEffects, isEmpty);
     });
   });
+  group('profiles', () {
+    test('does not load profiles together with the configuration', () async {
+      final profileService = _FakeProfileService();
+
+      final controller = await _loadedControllerWith(profileService);
+
+      expect(controller.profiles, isEmpty);
+      expect(profileService.calls, 0);
+    });
+
+    test('loads the available profiles on request', () async {
+      final profileService = _FakeProfileService();
+      final controller = await _loadedControllerWith(profileService);
+
+      await controller.loadProfiles();
+
+      expect(controller.profiles.map((profile) => profile.name), [
+        'j1939-can0.json',
+        'custom.json',
+      ]);
+      expect(controller.isLoadingProfiles, isFalse);
+      expect(controller.profilesError, isNull);
+    });
+
+    test('does not load profiles without a gateway', () async {
+      final profileService = _FakeProfileService();
+      final controller = CanConfigController(
+        service: _FakeService(),
+        profileService: profileService,
+      );
+      addTearDown(controller.dispose);
+
+      await controller.loadProfiles();
+
+      expect(profileService.calls, 0);
+    });
+
+    test('keeps a user-facing message when loading profiles fails', () async {
+      final profileService = _FakeProfileService(
+            () async => throw const NetworkException(NetworkFailureType.network),
+      );
+      final controller = await _loadedControllerWith(profileService);
+
+      await controller.loadProfiles();
+
+      expect(controller.profiles, isEmpty);
+      expect(
+        controller.profilesError,
+        'Could not reach the gateway. Check your connection and try again.',
+      );
+      expect(controller.isLoadingProfiles, isFalse);
+    });
+
+    test('does not affect the configuration when profiles fail', () async {
+      final profileService = _FakeProfileService(
+            () async => throw const NetworkException(NetworkFailureType.timeout),
+      );
+      final controller = await _loadedControllerWith(profileService);
+
+      await controller.loadProfiles();
+
+      expect(controller.config?.baudRate, 250000);
+      expect(controller.loadError, isNull);
+    });
+
+    test('loads again after a failure', () async {
+      var attempts = 0;
+      final profileService = _FakeProfileService(() async {
+        attempts++;
+        if (attempts == 1) {
+          throw const NetworkException(NetworkFailureType.network);
+        }
+        return _profiles;
+      });
+      final controller = await _loadedControllerWith(profileService);
+
+      await controller.loadProfiles();
+      await controller.loadProfiles();
+
+      expect(controller.profilesError, isNull);
+      expect(controller.profiles, hasLength(2));
+      expect(profileService.calls, 2);
+    });
+
+    test('does not load again once the profiles are loaded', () async {
+      final profileService = _FakeProfileService();
+      final controller = await _loadedControllerWith(profileService);
+
+      await controller.loadProfiles();
+      await controller.loadProfiles();
+
+      expect(profileService.calls, 1);
+    });
+
+    test('ignores a second request while profiles are loading', () async {
+      final completer = Completer<List<CanProfile>>();
+      final profileService = _FakeProfileService(() => completer.future);
+      final controller = await _loadedControllerWith(profileService);
+
+      final first = controller.loadProfiles();
+      await controller.loadProfiles();
+      completer.complete(_profiles);
+      await first;
+
+      expect(profileService.calls, 1);
+      expect(controller.profiles, hasLength(2));
+    });
+
+    test('keeps the profiles when only the CAN port changes', () async {
+      final profileService = _FakeProfileService();
+      final controller = await _loadedControllerWith(profileService);
+      await controller.loadProfiles();
+
+      await controller.setTarget(gateway: _gateway, canPort: _can1);
+      await controller.loadProfiles();
+
+      expect(controller.profiles, hasLength(2));
+      expect(profileService.calls, 1);
+    });
+
+    test('forgets the profiles when the gateway changes', () async {
+      final profileService = _FakeProfileService();
+      final controller = await _loadedControllerWith(profileService);
+      await controller.loadProfiles();
+
+      await controller.setTarget(gateway: _otherGateway, canPort: _can0);
+
+      expect(controller.profiles, isEmpty);
+
+      await controller.loadProfiles();
+
+      expect(profileService.calls, 2);
+    });
+
+    test('ignores a late profile response for a previous gateway', () async {
+      final completer = Completer<List<CanProfile>>();
+      final profileService = _FakeProfileService(() => completer.future);
+      final controller = await _loadedControllerWith(profileService);
+
+      final load = controller.loadProfiles();
+      await controller.setTarget(gateway: _otherGateway, canPort: _can0);
+      completer.complete(_profiles);
+      await load;
+
+      expect(controller.profiles, isEmpty);
+      expect(controller.isLoadingProfiles, isFalse);
+    });
+
+    test('notifies listeners when loading profiles starts and finishes',
+            () async {
+          final controller = await _loadedControllerWith(_FakeProfileService());
+          var notifications = 0;
+          controller.addListener(() => notifications++);
+
+          await controller.loadProfiles();
+
+          expect(notifications, 2);
+        });
+  });
+
 }
