@@ -2,15 +2,21 @@ import 'package:flutter/foundation.dart';
 import 'package:mobile_companion_app/features/gateway/models/can_port.dart';
 import 'package:mobile_companion_app/features/gateway/models/gateway_info.dart';
 import 'package:mobile_companion_app/features/settings/models/can_config_update.dart';
+import 'package:mobile_companion_app/features/settings/models/can_profile.dart';
 import 'package:mobile_companion_app/features/settings/models/can_reader_config.dart';
 import 'package:mobile_companion_app/features/settings/services/can_config_service.dart';
+import 'package:mobile_companion_app/features/settings/services/profile_service.dart';
 import 'package:mobile_companion_app/features/settings/utils/network_failure_message.dart';
 
 class CanConfigController extends ChangeNotifier {
-  CanConfigController({CanConfigService? service})
-      : _service = service ?? CanConfigService();
+  CanConfigController({
+    CanConfigService? service,
+    ProfileService? profileService,
+  })  : _service = service ?? CanConfigService(),
+        _profileService = profileService ?? ProfileService();
 
   final CanConfigService _service;
+  final ProfileService _profileService;
 
   GatewayInfo? _gateway;
   CanPort? _canPort;
@@ -22,6 +28,13 @@ class CanConfigController extends ChangeNotifier {
   String? _saveError;
   List<String> _sideEffects = const [];
   int _requestId = 0;
+
+  List<CanProfile> _profiles = const [];
+  bool _isLoadingProfiles = false;
+  bool _profilesLoaded = false;
+  String? _profilesError;
+  int _profilesRequestId = 0;
+
   bool _disposed = false;
 
   GatewayInfo? get gateway => _gateway;
@@ -33,17 +46,24 @@ class CanConfigController extends ChangeNotifier {
   String? get loadError => _loadError;
   String? get saveError => _saveError;
   List<String> get sideEffects => _sideEffects;
+  List<CanProfile> get profiles => _profiles;
+  bool get isLoadingProfiles => _isLoadingProfiles;
+  String? get profilesError => _profilesError;
 
   Future<void> setTarget({
     required GatewayInfo? gateway,
     required CanPort? canPort,
   }) {
-    final changed = gateway?.host != _gateway?.host ||
-        gateway?.port != _gateway?.port ||
-        canPort?.name != _canPort?.name;
+    final gatewayChanged = gateway?.host != _gateway?.host ||
+        gateway?.port != _gateway?.port;
+    final changed = gatewayChanged || canPort?.name != _canPort?.name;
 
     _gateway = gateway;
     _canPort = canPort;
+
+    if (gatewayChanged) {
+      _resetProfiles();
+    }
 
     if (!changed) {
       return Future.value();
@@ -89,6 +109,41 @@ class CanConfigController extends ChangeNotifier {
     }
 
     _isLoading = false;
+    notifyListeners();
+  }
+
+  Future<void> loadProfiles() async {
+    final gateway = _gateway;
+
+    if (gateway == null || _isLoadingProfiles || _profilesLoaded) {
+      return;
+    }
+
+    final requestId = ++_profilesRequestId;
+
+    _isLoadingProfiles = true;
+    _profilesError = null;
+    notifyListeners();
+
+    try {
+      final profiles = await _profileService.fetchProfiles(
+        host: gateway.host,
+        port: gateway.port,
+      );
+
+      if (_isProfilesStale(requestId)) {
+        return;
+      }
+      _profiles = profiles;
+      _profilesLoaded = true;
+    } catch (error) {
+      if (_isProfilesStale(requestId)) {
+        return;
+      }
+      _profilesError = networkFailureMessage(error);
+    }
+
+    _isLoadingProfiles = false;
     notifyListeners();
   }
 
@@ -151,7 +206,18 @@ class CanConfigController extends ChangeNotifier {
     _sideEffects = const [];
   }
 
+  void _resetProfiles() {
+    _profilesRequestId++;
+    _profiles = const [];
+    _isLoadingProfiles = false;
+    _profilesLoaded = false;
+    _profilesError = null;
+  }
+
   bool _isStale(int requestId) => _disposed || requestId != _requestId;
+
+  bool _isProfilesStale(int requestId) =>
+      _disposed || requestId != _profilesRequestId;
 
   @override
   void dispose() {
