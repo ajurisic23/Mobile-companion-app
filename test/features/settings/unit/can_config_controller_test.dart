@@ -541,5 +541,58 @@ void main() {
           expect(notifications, 2);
         });
   });
+  group('save failure messages', () {
+    test('explains that the selected profile does not exist', () async {
+      final service = _FakeService(
+        onUpdate: (_, _) async => throw const NetworkException(
+          NetworkFailureType.badStatus,
+          statusCode: 404,
+        ),
+      );
+      final controller = await _loadedController(service);
+
+      await controller.save(const CanConfigUpdate(activeProfile: 'missing'));
+
+      expect(
+        controller.saveError,
+        'The selected profile does not exist on the gateway.',
+      );
+    });
+
+    test('keeps the general message for a 404 without a profile', () async {
+      final service = _FakeService(
+        onUpdate: (_, _) async => throw const NetworkException(
+          NetworkFailureType.badStatus,
+          statusCode: 404,
+        ),
+      );
+      final controller = await _loadedController(service);
+
+      await controller.save(const CanConfigUpdate(discoveryMode: true));
+
+      expect(
+        controller.saveError,
+        'The gateway returned an error (status 404).',
+      );
+    });
+
+    test('keeps the general message for other errors with a profile',
+            () async {
+          final service = _FakeService(
+            onUpdate: (_, _) async => throw const NetworkException(
+              NetworkFailureType.badStatus,
+              statusCode: 400,
+            ),
+          );
+          final controller = await _loadedController(service);
+
+          await controller.save(const CanConfigUpdate(activeProfile: 'custom'));
+
+          expect(
+            controller.saveError,
+            'The gateway returned an error (status 400).',
+          );
+        });
+  });
 
 }
