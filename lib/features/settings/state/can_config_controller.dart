@@ -113,6 +113,38 @@ class CanConfigController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> refresh() async {
+    final gateway = _gateway;
+    final canPort = _canPort;
+
+    if (gateway == null ||
+        canPort == null ||
+        _config == null ||
+        _isLoading ||
+        _isSaving) {
+      return;
+    }
+
+    final requestId = ++_requestId;
+
+    try {
+      final config = await _service.fetchReaderConfig(
+        host: gateway.host,
+        port: gateway.port,
+        canPort: canPort.name,
+      );
+
+      if (_isStale(requestId)) {
+        return;
+      }
+
+      _config = config;
+      notifyListeners();
+    } catch (_) {
+      return;
+    }
+  }
+
   Future<void> loadProfiles() async {
     final gateway = _gateway;
 
