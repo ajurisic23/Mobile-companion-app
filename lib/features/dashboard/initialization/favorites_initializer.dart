@@ -8,22 +8,21 @@ class FavoritesInitializer {
   const FavoritesInitializer._();
 
   static Future<
-    ({FavoritesStorageService storage, Set<FavoriteSignalKey> favorites})
+    ({FavoritesStorageService? storage, Set<FavoriteSignalKey> favorites})
   >
-  initialize() async {
-    final storage = FavoritesStorageService(
-      preferences: SharedPreferencesAsync(),
-    );
-
-    Set<FavoriteSignalKey> favorites = {};
-
+  initialize({FavoritesStorageService? storageService}) async {
     try {
-      favorites = await storage.loadFavorites();
+      final storage =
+          storageService ??
+          FavoritesStorageService(preferences: SharedPreferencesAsync());
+
+      final favorites = await storage.loadFavorites();
+
+      return (storage: storage, favorites: favorites);
     } catch (error) {
       debugPrint('Failed to load favorite signals: $error');
-      rethrow;
-    }
 
-    return (storage: storage, favorites: favorites);
+      return (storage: null, favorites: <FavoriteSignalKey>{});
+    }
   }
 }
