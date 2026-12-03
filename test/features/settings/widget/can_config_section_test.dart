@@ -9,6 +9,8 @@ import 'package:mobile_companion_app/features/settings/models/can_reader_config.
 import 'package:mobile_companion_app/features/settings/services/can_config_service.dart';
 import 'package:mobile_companion_app/features/settings/widgets/can_config_section.dart';
 import 'package:mobile_companion_app/features/settings/models/can_config_update.dart';
+import 'package:mobile_companion_app/features/settings/models/can_profile.dart';
+import 'package:mobile_companion_app/features/settings/services/profile_service.dart';
 
 typedef _Handler = Future<CanReaderConfig> Function(
     String host,
@@ -65,11 +67,34 @@ const _fullConfig = CanReaderConfig(
   discoveryMode: false,
 );
 
+const _profiles = [
+  CanProfile(name: 'j1939-default'),
+  CanProfile(name: 'custom.json'),
+];
+
+class _FakeProfileService extends ProfileService {
+  _FakeProfileService([Future<List<CanProfile>> Function()? onFetch])
+      : _onFetch = onFetch ?? (() async => _profiles);
+
+  final Future<List<CanProfile>> Function() _onFetch;
+  int calls = 0;
+
+  @override
+  Future<List<CanProfile>> fetchProfiles({
+    required String host,
+    required int port,
+  }) {
+    calls++;
+    return _onFetch();
+  }
+}
+
 Future<void> _pump(
     WidgetTester tester, {
       required GatewayInfo? gateway,
       required CanPort? canPort,
       required CanConfigService service,
+      ProfileService? profileService,
     }) {
   tester.view.physicalSize = const Size(800, 2400);
   tester.view.devicePixelRatio = 1;
@@ -83,6 +108,7 @@ Future<void> _pump(
             gateway: gateway,
             canPort: canPort,
             service: service,
+            profileService: profileService,
             initiallyExpanded: true,
           ),
         ),
@@ -271,20 +297,35 @@ void main() {
 
     Finder discoverySwitch() =>
         find.widgetWithText(SwitchListTile, 'Discovery mode');
+    Finder profileDropdown() => find.byType(DropdownButtonFormField<String>);
 
     Future<_FakeCanConfigService> openForm(
         WidgetTester tester, {
           Future<CanReaderConfig> Function(CanConfigUpdate update)? onUpdate,
+          _FakeProfileService? profileService,
         }) async {
       final service = _FakeCanConfigService(
             (_, _, _) async => _fullConfig,
         onUpdate: onUpdate ?? (_) async => savedConfig,
       );
-      await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
+      await _pump(
+        tester,
+        gateway: _gateway,
+        canPort: _can0,
+        service: service,
+        profileService: profileService ?? _FakeProfileService(),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Edit configuration'));
       await tester.pumpAndSettle();
       return service;
+    }
+
+    Future<void> chooseCustomProfile(WidgetTester tester) async {
+      await tester.tap(profileDropdown());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('custom.json').last);
+      await tester.pumpAndSettle();
     }
 
     testWidgets('offers editing once the configuration is loaded',
@@ -410,6 +451,102 @@ void main() {
       expect(find.text('Save changes'), findsNothing);
       expect(find.text('Edit configuration'), findsOneWidget);
     });
+
+    testWidgets('does not load profiles before editing starts',
+            (tester) async {
+          final profileService = _FakeProfileService();
+          final service = _FakeCanConfigService((_, _, _) async => _fullConfig);
+
+          await _pump(
+            tester,
+            gateway: _gateway,
+            canPort: _can0,
+            service: service,
+            profileService: profileService,
+          );
+          await tester.pumpAndSettle();
+
+          expect(profileService.calls, 0);
+        });
+
+    testWidgets('loads the profiles when editing starts', (tester) async {
+      final profileService = _FakeProfileService();
+
+      await openForm(tester, profileService: profileService);
+
+      expect(profileService.calls, 1);
+      expect(profileDropdown(), findsOneWidget);
+    });
+
+    testWidgets('saves the chosen profile', (tester) async {
+      final service = await openForm(tester);
+
+      await chooseCustomProfile(tester);
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+
+      expect(service.sentUpdates, [
+        {'activeProfile': 'custom.json'},
+      ]);
+      expect(find.text('Configuration saved.'), findsOneWidget);
+    });
+
+    testWidgets('shows an error when profiles cannot be loaded',
+            (tester) async {
+          await openForm(
+            tester,
+            profileService: _FakeProfileService(
+                  () async => throw const NetworkException(NetworkFailureType.timeout),
+            ),
+          );
+
+          expect(
+            find.text('The gateway did not respond in time. Please try again.'),
+            findsOneWidget,
+          );
+          expect(find.text('Reload profiles'), findsOneWidget);
+          expect(profileDropdown(), findsNothing);
+        });
+
+    testWidgets('reloads the profiles on request', (tester) async {
+      var attempts = 0;
+      final profileService = _FakeProfileService(() async {
+        attempts++;
+        if (attempts == 1) {
+          throw const NetworkException(NetworkFailureType.network);
+        }
+        return _profiles;
+      });
+      await openForm(tester, profileService: profileService);
+
+      await tester.tap(find.text('Reload profiles'));
+      await tester.pumpAndSettle();
+
+      expect(profileService.calls, 2);
+      expect(profileDropdown(), findsOneWidget);
+      expect(find.text('Reload profiles'), findsNothing);
+    });
+
+    testWidgets('explains when the chosen profile no longer exists',
+            (tester) async {
+          await openForm(
+            tester,
+            onUpdate: (_) async => throw const NetworkException(
+              NetworkFailureType.badStatus,
+              statusCode: 404,
+            ),
+          );
+
+          await chooseCustomProfile(tester);
+          await tester.tap(find.text('Save changes'));
+          await tester.pumpAndSettle();
+
+          expect(
+            find.text('The selected profile does not exist on the gateway.'),
+            findsOneWidget,
+          );
+          expect(find.text('Save changes'), findsOneWidget);
+        });
   });
 
 }
