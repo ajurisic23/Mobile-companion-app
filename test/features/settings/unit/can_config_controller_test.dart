@@ -595,4 +595,134 @@ void main() {
         });
   });
 
+  group('refresh', () {
+    test('replaces the configuration without a loading state', () async {
+      var fetches = 0;
+      final service = _FakeService(
+        onFetch: (_) async {
+          fetches++;
+          return fetches == 1 ? _initial : _updated;
+        },
+      );
+      final controller = await _loadedController(service);
+      final loadingStates = <bool>[];
+      controller.addListener(() => loadingStates.add(controller.isLoading));
+
+      await controller.refresh();
+
+      expect(controller.config?.baudRate, 500000);
+      expect(loadingStates, [false]);
+    });
+
+    test('keeps the current configuration when refreshing fails', () async {
+      var fetches = 0;
+      final service = _FakeService(
+        onFetch: (_) async {
+          fetches++;
+          if (fetches == 1) {
+            return _initial;
+          }
+          throw const NetworkException(NetworkFailureType.network);
+        },
+      );
+      final controller = await _loadedController(service);
+
+      await controller.refresh();
+
+      expect(controller.config?.baudRate, 250000);
+      expect(controller.loadError, isNull);
+    });
+
+    test('does nothing without a target', () async {
+      final service = _FakeService();
+      final controller = CanConfigController(service: service);
+      addTearDown(controller.dispose);
+
+      await controller.refresh();
+
+      expect(service.fetchCalls, 0);
+    });
+
+    test('does nothing when the configuration was never loaded', () async {
+      final service = _FakeService(
+        onFetch: (_) async =>
+        throw const NetworkException(NetworkFailureType.network),
+      );
+      final controller = await _loadedController(service);
+
+      await controller.refresh();
+
+      expect(service.fetchCalls, 1);
+    });
+
+    test('does not refresh while saving', () async {
+      final completer = Completer<CanReaderConfig>();
+      final service = _FakeService(onUpdate: (_, _) => completer.future);
+      final controller = await _loadedController(service);
+
+      final saving = controller.save(const CanConfigUpdate(enabled: false));
+      await controller.refresh();
+      completer.complete(_updated);
+      await saving;
+
+      expect(service.fetchCalls, 1);
+    });
+
+    test('ignores a late refresh for a previous port', () async {
+      final completer = Completer<CanReaderConfig>();
+      var fetches = 0;
+      final service = _FakeService(
+        onFetch: (_) {
+          fetches++;
+          if (fetches == 1) {
+            return Future.value(_initial);
+          }
+          if (fetches == 2) {
+            return completer.future;
+          }
+          return Future.value(const CanReaderConfig(activeProfile: 'second'));
+        },
+      );
+      final controller = await _loadedController(service);
+
+      final refreshing = controller.refresh();
+      await controller.setTarget(gateway: _gateway, canPort: _can1);
+      completer.complete(const CanReaderConfig(activeProfile: 'first'));
+      await refreshing;
+
+      expect(controller.config?.activeProfile, 'second');
+    });
+
+    test('ignores a late refresh after the configuration was saved',
+            () async {
+          final completer = Completer<CanReaderConfig>();
+          var fetches = 0;
+          final service = _FakeService(
+            onFetch: (_) {
+              fetches++;
+              return fetches == 1 ? Future.value(_initial) : completer.future;
+            },
+          );
+          final controller = await _loadedController(service);
+
+          final refreshing = controller.refresh();
+          await controller.save(const CanConfigUpdate(baudRate: 500000));
+          completer.complete(const CanReaderConfig(activeProfile: 'old'));
+          await refreshing;
+
+          expect(controller.config?.baudRate, 500000);
+        });
+
+    test('notifies listeners once when the new configuration arrives',
+            () async {
+          final controller = await _loadedController(_FakeService());
+          var notifications = 0;
+          controller.addListener(() => notifications++);
+
+          await controller.refresh();
+
+          expect(notifications, 1);
+        });
+  });
+
 }
