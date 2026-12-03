@@ -5,6 +5,7 @@ import 'package:mobile_companion_app/features/gateway/models/can_port.dart';
 import 'package:mobile_companion_app/features/gateway/models/gateway_info.dart';
 import 'package:mobile_companion_app/features/settings/models/can_config_update.dart';
 import 'package:mobile_companion_app/features/settings/services/can_config_service.dart';
+import 'package:mobile_companion_app/features/settings/services/profile_service.dart';
 import 'package:mobile_companion_app/features/settings/state/can_config_controller.dart';
 import 'package:mobile_companion_app/features/settings/widgets/can_config_form.dart';
 
@@ -14,12 +15,14 @@ class CanConfigSection extends StatefulWidget {
     required this.gateway,
     required this.canPort,
     this.service,
+    this.profileService,
     this.initiallyExpanded = false,
   });
 
   final GatewayInfo? gateway;
   final CanPort? canPort;
   final CanConfigService? service;
+  final ProfileService? profileService;
   final bool initiallyExpanded;
 
   @override
@@ -27,8 +30,10 @@ class CanConfigSection extends StatefulWidget {
 }
 
 class _CanConfigSectionState extends State<CanConfigSection> {
-  late final CanConfigController _controller =
-  CanConfigController(service: widget.service);
+  late final CanConfigController _controller = CanConfigController(
+    service: widget.service,
+    profileService: widget.profileService,
+  );
 
   bool _editing = false;
 
@@ -61,6 +66,7 @@ class _CanConfigSectionState extends State<CanConfigSection> {
   void _startEditing() {
     _controller.clearSaveResult();
     setState(() => _editing = true);
+    _controller.loadProfiles();
   }
 
   void _cancelEditing() {
@@ -159,6 +165,10 @@ class _CanConfigSectionState extends State<CanConfigSection> {
         config: config,
         isSaving: _controller.isSaving,
         errorMessage: _controller.saveError,
+        profiles: _controller.profiles,
+        isLoadingProfiles: _controller.isLoadingProfiles,
+        profilesError: _controller.profilesError,
+        onRetryProfiles: _controller.loadProfiles,
         onSave: _save,
         onCancel: _cancelEditing,
       );
