@@ -110,4 +110,74 @@ void main() {
 
     expect(update.toJson().containsKey('transceiverPower'), isFalse);
   });
+
+  group('active profile', () {
+    test('contains a profile that differs from the current one', () {
+      final update = buildCanConfigUpdate(
+        current: _current,
+        enabled: true,
+        termination: true,
+        discoveryMode: false,
+        baudRate: 250000,
+        activeProfile: 'custom.json',
+      );
+
+      expect(update.toJson(), {'activeProfile': 'custom.json'});
+    });
+
+    test('ignores the profile that is already active', () {
+      final update = buildCanConfigUpdate(
+        current: _current,
+        enabled: true,
+        termination: true,
+        discoveryMode: false,
+        baudRate: 250000,
+        activeProfile: 'j1939-default',
+      );
+
+      expect(update.isEmpty, isTrue);
+    });
+
+    test('ignores a profile that was not selected', () {
+      final update = buildCanConfigUpdate(
+        current: _current,
+        enabled: true,
+        termination: true,
+        discoveryMode: false,
+        baudRate: 250000,
+        activeProfile: null,
+      );
+
+      expect(update.isEmpty, isTrue);
+    });
+
+    test('contains the profile together with other changes', () {
+      final update = buildCanConfigUpdate(
+        current: _current,
+        enabled: true,
+        termination: true,
+        discoveryMode: true,
+        baudRate: 250000,
+        activeProfile: 'custom.json',
+      );
+
+      expect(update.toJson(), {
+        'discoveryMode': true,
+        'activeProfile': 'custom.json',
+      });
+    });
+
+    test('contains a profile when the configuration has none', () {
+      final update = buildCanConfigUpdate(
+        current: const CanReaderConfig(),
+        enabled: false,
+        termination: false,
+        discoveryMode: false,
+        baudRate: null,
+        activeProfile: 'custom.json',
+      );
+
+      expect(update.toJson(), {'activeProfile': 'custom.json'});
+    });
+  });
 }
