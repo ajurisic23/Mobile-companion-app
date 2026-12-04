@@ -16,9 +16,9 @@ class LocalAlertRuleRepository implements AlertRuleRepository{
   }
 
   @override
-  Future<List<AlertRule>> getAll() {
-    // TODO: implement getAll
-    throw UnimplementedError();
+  Future<List<AlertRule>> getAll() async {
+    final sharedPreferences = await SharedPreferences.getInstance();
+    return _decode(_readRaw(sharedPreferences));
   }
 
   @override
