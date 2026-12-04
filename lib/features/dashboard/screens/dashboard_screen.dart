@@ -50,9 +50,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.initState();
 
     _signalSource = LiveCanSignalSource(context.read<LiveSignalStore>());
-    _signalSource = LiveCanSignalSource(
-      context.read<LiveSignalStore>(),
-    );
     _statusWsService = GatewayStatusWebSocketService();
   }
 
@@ -109,6 +106,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       onError: (_) {
         if (!mounted || requestId != _statusRequestId) return;
         setState(() {
+          _statusMessage = null;
           _isStatusLoading = false;
           _hasStatusError = true;
         });
@@ -116,6 +114,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       onDisconnected: () {
         if (!mounted || requestId != _statusRequestId) return;
         setState(() {
+          _statusMessage = null;
           _isStatusLoading = false;
         });
       },
@@ -134,6 +133,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return ('Connecting...', null, true);
     }
 
+    if (_hasStatusError ||
+        _statusWsService.connectionState == GatewayStatusConnectionState.error ||
+        _statusWsService.connectionState ==
+            GatewayStatusConnectionState.disconnected) {
+      return ('Disconnected', false, false);
+    }
+
     final msg = _statusMessage;
     if (msg != null) {
       final raw = msg.status.trim();
@@ -146,11 +152,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         text = raw;
       }
       return (text, msg.isOk, false);
-    }
-
-    if (_hasStatusError ||
-        _statusWsService.connectionState == GatewayStatusConnectionState.error) {
-      return ('Disconnected', false, false);
     }
 
     return ('Inactive', false, false);
@@ -231,7 +232,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
               const SizedBox(height: 8),
               globalni_status_row.GatewayStatusRow(
-                host: '${gateway.host} (WS)',
+                host: 'WebSocket status:',
                 statusText: wsStatusText,
                 isActive: wsIsActive,
                 isLoading: wsIsLoading,
