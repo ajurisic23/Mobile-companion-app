@@ -1,10 +1,9 @@
-
 import 'package:flutter/material.dart';
+import 'package:mobile_companion_app/features/alerts/screens/alerts_screen.dart';
 import 'package:mobile_companion_app/features/settings/screens/settings_screen.dart';
 
 import 'main_layout.dart';
 import 'navigation_tab.dart';
-import 'screen_placeholder.dart';
 
 import '../features/dashboard/screens/dashboard_screen.dart';
 import '../features/gateway/screens/gateway_screen.dart';
@@ -26,8 +25,7 @@ class _MainNavigationState extends State<MainNavigation> {
       NavigationTab.gateway => const GatewayScreen(),
       NavigationTab.dashboard => const DashboardScreen(),
       NavigationTab.settings => const SettingsScreen(),
-
-      _ => ScreenPlaceholder(title: tab.title),
+      NavigationTab.alerts => const AlertsScreen(),
     };
   }
 
@@ -63,9 +61,7 @@ class _MainNavigationState extends State<MainNavigation> {
         onTabSelected: _selectScreen,
         child: IndexedStack(
           index: _selectedIndex,
-          children: NavigationTab.values
-              .map(_buildScreen)
-              .toList(),
+          children: NavigationTab.values.map(_buildScreen).toList(),
         ),
       ),
     );

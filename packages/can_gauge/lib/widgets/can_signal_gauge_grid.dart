@@ -7,25 +7,32 @@ class CanSignalGaugeGrid extends StatelessWidget {
   const CanSignalGaugeGrid({
     super.key,
     required this.signals,
+    this.onFavoriteToggle,
   });
 
   final List<SignalDisplayData> signals;
+  final ValueChanged<String>? onFavoriteToggle;
 
   @override
   Widget build(BuildContext context) {
     return GridView.builder(
       padding: const EdgeInsets.all(12),
-      gridDelegate:
-      const SliverGridDelegateWithFixedCrossAxisCount(
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
         crossAxisSpacing: 12,
         mainAxisSpacing: 12,
-        mainAxisExtent: 260,
+        mainAxisExtent: onFavoriteToggle != null ? 290 : 260,
       ),
       itemCount: signals.length,
       itemBuilder: (context, index) {
+        final signal = signals[index];
+
         return CanSignalGauge(
-          signal: signals[index],
+          key: ValueKey(signal.tag),
+          signal: signal,
+          onFavoriteToggle: onFavoriteToggle == null
+              ? null
+              : () => onFavoriteToggle!(signal.tag),
         );
       },
     );

@@ -7,9 +7,11 @@ class CanSignalGauge extends StatelessWidget {
   const CanSignalGauge({
     super.key,
     required this.signal,
+    this.onFavoriteToggle,
   });
 
   final SignalDisplayData signal;
+  final VoidCallback? onFavoriteToggle;
 
   String _formatValue(String rawValue) {
     final value = double.tryParse(rawValue);
@@ -22,9 +24,7 @@ class CanSignalGauge extends StatelessWidget {
   }
 
   String _formatNumber(double value) {
-    return value
-        .toStringAsFixed(2)
-        .replaceFirst(RegExp(r'\.?0+$'), '');
+    return value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
   }
 
   String _fallbackLabel() {
@@ -54,100 +54,112 @@ class CanSignalGauge extends StatelessWidget {
     final formattedValue = _formatValue(signal.value);
     final hasUnit = signal.unit?.trim().isNotEmpty ?? false;
 
-    final progress =
-    range != null && value != null && value.isFinite
+    final progress = range != null && value != null && value.isFinite
         ? range.normalize(value)
         : null;
 
     final outsideRange =
         range != null &&
-            value != null &&
-            value.isFinite &&
-            (value < range.min || value > range.max);
+        value != null &&
+        value.isFinite &&
+        (value < range.min || value > range.max);
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(8),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisAlignment: MainAxisAlignment.start,
           children: [
-            Tooltip(
-              message: signal.name,
-              child: Text(
-                signal.name,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium,
+            if (onFavoriteToggle != null)
+              Align(
+                alignment: Alignment.topRight,
+                child: FavoriteToggleButton(
+                  isFavorite: signal.isFavorite,
+                  onPressed: onFavoriteToggle,
+                ),
+              ),
+
+            SizedBox(
+              width: double.infinity,
+              child: Tooltip(
+                message: signal.name,
+                child: Text(
+                  signal.name,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium,
+                ),
               ),
             ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: 110,
-              height: 110,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  if (progress != null) ...[
-                    SizedBox.expand(
-                      child: CircularProgressIndicator(
-                        value: 1,
-                        strokeWidth: 8,
-                        color: theme
-                            .colorScheme.surfaceContainerHighest,
-                      ),
-                    ),
-                    SizedBox.expand(
-                      child: CircularProgressIndicator(
-                        value: progress,
-                        strokeWidth: 8,
-                        strokeCap: StrokeCap.round,
-                        color: theme.colorScheme.primary,
-                      ),
-                    ),
-                  ],
-                  Padding(
-                    padding: EdgeInsets.all(
-                      progress != null ? 14 : 4,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (progress == null) ...[
-                          Icon(
-                            Icons.numbers,
-                            color: theme.colorScheme.primary,
-                            size: 24,
-                          ),
-                          const SizedBox(height: 8),
-                        ],
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            formattedValue,
-                            style: theme.textTheme.titleLarge
-                                ?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
+            const SizedBox(height: 8),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: SizedBox(
+                  width: 110,
+                  height: 110,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      if (progress != null) ...[
+                        SizedBox.expand(
+                          child: CircularProgressIndicator(
+                            value: 1,
+                            strokeWidth: 8,
+                            color: theme.colorScheme.surfaceContainerHighest,
                           ),
                         ),
-                        if (hasUnit)
-                          Text(
-                            signal.unit!,
-                            style: theme.textTheme.bodySmall,
+                        SizedBox.expand(
+                          child: CircularProgressIndicator(
+                            value: progress,
+                            strokeWidth: 8,
+                            strokeCap: StrokeCap.round,
+                            color: theme.colorScheme.primary,
                           ),
+                        ),
                       ],
-                    ),
+                      Padding(
+                        padding: EdgeInsets.all(progress != null ? 14 : 4),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (progress == null) ...[
+                              Icon(
+                                Icons.numbers,
+                                color: theme.colorScheme.primary,
+                                size: 24,
+                              ),
+                              const SizedBox(height: 8),
+                            ],
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                formattedValue,
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            if (hasUnit)
+                              Text(
+                                signal.unit!,
+                                style: theme.textTheme.bodySmall,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
             const SizedBox(height: 8),
             Text(
               progress != null && range != null
                   ? '${_formatNumber(range.min)} – '
-                  '${_formatNumber(range.max)}'
-                  '${hasUnit ? ' ${signal.unit}' : ''}'
+                        '${_formatNumber(range.max)}'
+                        '${hasUnit ? ' ${signal.unit}' : ''}'
                   : _fallbackLabel(),
               style: theme.textTheme.bodySmall,
               textAlign: TextAlign.center,

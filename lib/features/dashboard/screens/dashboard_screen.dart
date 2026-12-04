@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/widgets/feedback/gateway_indicatorStatus_row.dart'
 as globalni_status_row;
+
 import '../generated/can_module_registry.g.dart';
 import '../../can/state/live_can_controller.dart';
 import '../../can/state/live_signal_store.dart';
@@ -15,6 +16,7 @@ import '../../gateway/widgets/can_port_selector.dart';
 import '../../gateway/widgets/gateway_status_row.dart';
 import '../services/live_can_signal_source.dart';
 import 'dashboard_preview_screen.dart';
+import '../state/favorites_controller.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
@@ -47,6 +49,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
 
+    _signalSource = LiveCanSignalSource(context.read<LiveSignalStore>());
     _signalSource = LiveCanSignalSource(
       context.read<LiveSignalStore>(),
     );
@@ -155,7 +158,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
     final activeGateway = context.watch<ActiveGatewayController>();
     final gateway = activeGateway.gateway;
     final selectedPort = activeGateway.port;
@@ -168,25 +170,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Live Dashboard', style: textTheme.titleLarge),
-
-            const SizedBox(height: 24),
-
             CanPortSelector(
               gateway: gateway,
               selectedPort: selectedPort,
               onSelected: (canPort) async {
-                if (gateway == null ||
-                    !canPort.enabled ||
-                    _isConnecting) {
+                if (gateway == null || !canPort.enabled || _isConnecting) {
                   return;
                 }
 
-                final liveCanController =
-                context.read<LiveCanController>();
+                final liveCanController = context.read<LiveCanController>();
 
-                final signalStore =
-                context.read<LiveSignalStore>();
+                final signalStore = context.read<LiveSignalStore>();
 
                 setState(() {
                   _isConnecting = true;
@@ -254,6 +248,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 hasSelectedPort: selectedPort != null,
                 isConnecting: _isConnecting,
                 connectionFailed: _connectionFailed,
+                favoritesController: context.read<FavoritesController?>(),
+                gatewayHost: gateway?.host,
+                gatewayPort: gateway?.port,
+                canPort: selectedPort?.name,
               ),
             ),
           ],
