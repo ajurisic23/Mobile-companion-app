@@ -1,27 +1,78 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_companion_app/core/widgets/feedback/confirmation_dialog.dart';
+import 'package:mobile_companion_app/features/alerts/services/alert_rule_repostitory.dart';
+import 'package:mobile_companion_app/features/alerts/services/local_alert_rule_repository.dart';
 import 'package:mobile_companion_app/features/alerts/widgets/alert_rule_card.dart';
 import 'package:mobile_companion_app/features/alerts/widgets/alert_rule_dialog.dart';
 
-import '../alert_mock_data.dart';
 import '../models/alert_rule_model.dart';
 
-class AlertRulesTab extends StatelessWidget {
-  const AlertRulesTab({super.key});
+class AlertRulesTab extends StatefulWidget {
+  const AlertRulesTab({
+    super.key,
+    this.repository = const LocalAlertRuleRepository(),
+  });
 
-  Future<void> _openRuleDialog(BuildContext context, {AlertRule? rule}) async {
-   await showAlertRuleDialog(context, initialRule: rule);
+  final AlertRuleRepository repository;
+
+  @override
+  State<AlertRulesTab> createState() => _AlertRulesTabState();
+}
+
+class _AlertRulesTabState extends State<AlertRulesTab> {
+  List<AlertRule> _rules = [];
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRules();
+  }
+
+  Future<void> _loadRules() async {
+    final loaded = await widget.repository.getAll();
+    if (!mounted) return;
+    setState(() {
+      _rules = loaded;
+      _isLoading = false;
+    });
+  }
+
+  Future<void> _openRuleDialog({AlertRule? rule}) async {
+    final result = await showAlertRuleDialog(context, initialRule: rule);
+    if (result == null) return;
+
+    await widget.repository.save(result);
+    await _loadRules();
+  }
+
+  Future<void> _confirmDelete(AlertRule rule) async {
+    final confirmed = await showConfirmationDialog(
+      context,
+      type: DialogType.warning,
+      title: 'Delete alert rule?',
+      description:
+      'Are you sure you want to delete the rule for ${rule.signalName}?',
+    );
+
+    if (confirmed != true) return;
+
+    await widget.repository.delete(rule);
+    await _loadRules();
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final rules = mockAlertRules;
+
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
 
     return Stack(
       children: [
-        if (rules.isEmpty)
+        if (_rules.isEmpty)
           Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -50,14 +101,14 @@ class AlertRulesTab extends StatelessWidget {
         else
           ListView.separated(
             padding: const EdgeInsets.only(top: 12, bottom: 88),
-            itemCount: rules.length,
+            itemCount: _rules.length,
             separatorBuilder: (_, _) => const SizedBox(height: 8),
             itemBuilder: (context, index) {
-              final rule = rules[index];
+              final rule = _rules[index];
               return AlertRuleCard(
                 rule: rule,
-                onEdit: () => _openRuleDialog(context, rule: rule),
-                onDelete: () => showConfirmationDialog(context, type: DialogType.warning, title: "Delete alert rule?", description: "Are you sure you want to delete the rule for ${rule.signalName}"),
+                onEdit: () => _openRuleDialog(rule: rule),
+                onDelete: () => _confirmDelete(rule),
               );
             },
           ),
@@ -67,7 +118,7 @@ class AlertRulesTab extends StatelessWidget {
           child: FloatingActionButton(
             backgroundColor: Theme.of(context).colorScheme.primary,
             foregroundColor: Theme.of(context).colorScheme.onPrimary,
-            onPressed: () => _openRuleDialog(context),
+            onPressed: () => _openRuleDialog(),
             tooltip: 'Add rule',
             child: const Icon(Icons.add),
           ),
