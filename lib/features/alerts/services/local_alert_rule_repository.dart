@@ -10,9 +10,13 @@ class LocalAlertRuleRepository implements AlertRuleRepository{
   static const storageKey = "saved_alert_rules";
 
   @override
-  Future<void> delete(AlertRule rule) {
-    // TODO: implement delete
-    throw UnimplementedError();
+  Future<void> delete(AlertRule rule) async {
+    final sharedPreferences = await SharedPreferences.getInstance();
+    final rules = _decode(_readRaw(sharedPreferences));
+
+    rules.removeWhere((item) => item.id == rule.id);
+
+    await _write(sharedPreferences, rules);
   }
 
   @override
@@ -33,12 +37,6 @@ class LocalAlertRuleRepository implements AlertRuleRepository{
       rules[index] = rule;
     }
     await _write(sharedPreferences, rules);
-  }
-
-  @override
-  Future<void> update(AlertRule original, AlertRule updated) {
-    // TODO: implement update
-    throw UnimplementedError();
   }
 
   List<AlertRule> _decode(String? raw) {

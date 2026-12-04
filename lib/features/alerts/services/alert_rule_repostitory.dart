@@ -5,7 +5,5 @@ abstract class AlertRuleRepository {
 
   Future<void> save(AlertRule rule);
 
-  Future<void> update(AlertRule original, AlertRule updated);
-
   Future<void> delete(AlertRule rule);
 }

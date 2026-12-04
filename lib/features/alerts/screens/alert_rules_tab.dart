@@ -42,12 +42,7 @@ class _AlertRulesTabState extends State<AlertRulesTab> {
     final result = await showAlertRuleDialog(context, initialRule: rule);
     if (result == null) return;
 
-    if (rule == null) {
-      await widget.repository.save(result);
-    } else {
-      await widget.repository.update(rule, result);
-    }
-
+    await widget.repository.save(result);
     await _loadRules();
   }
 
