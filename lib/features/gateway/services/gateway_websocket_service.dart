@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:web_socket_channel/web_socket_channel.dart';
+import '../../../core/network/api_client.dart';
 
 enum GatewayWebSocketStatus {
   disconnected,
@@ -24,11 +25,12 @@ class GatewayWebSocketService {
     required int port,
     required String canPort,
   }) {
-    return Uri(
+    final normalizedPort = canPort.trim().replaceFirst(RegExp(r'^/+|/+$'), '');
+    return ApiClient.buildUri(
       scheme: 'ws',
       host: host,
       port: port,
-      pathSegments: ['api', 'v1', 'can', canPort, 'ws'],
+      path: '/api/v1/can/$normalizedPort/ws',
     );
   }
 
@@ -58,10 +60,9 @@ class GatewayWebSocketService {
 
       _subscription = channel.stream.listen(
             (data) {
-              onMessage(data.toString());
-            },
+          onMessage(data.toString());
+        },
         onError: (Object error, StackTrace stackTrace) {
-          print('WebSocket greška na streamu: $error');
           _cleanup(nextStatus: GatewayWebSocketStatus.error);
         },
         onDone: () {
@@ -73,7 +74,6 @@ class GatewayWebSocketService {
         cancelOnError: true,
       );
     } catch (e) {
-      print('Greška pri spajanju na WebSocket: $e');
       _cleanup(nextStatus: GatewayWebSocketStatus.error);
       rethrow;
     }

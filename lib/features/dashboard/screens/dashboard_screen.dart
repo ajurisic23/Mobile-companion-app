@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../core/widgets/feedback/gateway_indicatorStatus_row.dart'
+as globalni_status_row;
 
 import '../generated/can_module_registry.g.dart';
 import '../../can/state/live_can_controller.dart';
 import '../../can/state/live_signal_store.dart';
+import '../../gateway/models/gateway_info.dart';
+import '../../gateway/models/gateway_websocket_status.dart';
 import '../../gateway/services/can_ports_service.dart';
 import '../../gateway/services/gateway_health_service.dart';
+import '../../gateway/services/gateway_websocket_status_service.dart';
 import '../../gateway/state/active_gateway_controller.dart';
 import '../../gateway/widgets/can_port_selector.dart';
 import '../../gateway/widgets/gateway_status_row.dart';
-
 import '../services/live_can_signal_source.dart';
 import 'dashboard_preview_screen.dart';
 import '../state/favorites_controller.dart';
@@ -30,14 +34,127 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   late final LiveCanSignalSource _signalSource;
+  late final GatewayStatusWebSocketService _statusWsService;
+
   bool _isConnecting = false;
   bool _connectionFailed = false;
+
+  GatewayInfo? _observedGateway;
+  GatewayStatusMessage? _statusMessage;
+  bool _isStatusLoading = false;
+  bool _hasStatusError = false;
+  int _statusRequestId = 0;
 
   @override
   void initState() {
     super.initState();
 
     _signalSource = LiveCanSignalSource(context.read<LiveSignalStore>());
+    _statusWsService = GatewayStatusWebSocketService();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+
+    final currentGateway = context.read<ActiveGatewayController>().gateway;
+    final hasChanged = switch ((_observedGateway, currentGateway)) {
+      (null, null) => false,
+      (null, _?) || (_?, null) => true,
+      (final oldGw?, final newGw?) => !oldGw.hasSameAddressAs(newGw),
+    };
+
+    if (hasChanged) {
+      _observedGateway = currentGateway;
+      _syncStatusWebSocket(currentGateway);
+    }
+  }
+
+  Future<void> _syncStatusWebSocket(GatewayInfo? gateway) async {
+    final requestId = ++_statusRequestId;
+
+    await _statusWsService.disconnect();
+
+    if (!mounted || requestId != _statusRequestId) return;
+
+    if (gateway == null) {
+      setState(() {
+        _statusMessage = null;
+        _isStatusLoading = false;
+        _hasStatusError = false;
+      });
+      return;
+    }
+
+    setState(() {
+      _statusMessage = null;
+      _isStatusLoading = true;
+      _hasStatusError = false;
+    });
+
+    await _statusWsService.connect(
+      host: gateway.host,
+      port: gateway.port,
+      onStatus: (status) {
+        if (!mounted || requestId != _statusRequestId) return;
+        setState(() {
+          _statusMessage = status;
+          _isStatusLoading = false;
+          _hasStatusError = false;
+        });
+      },
+      onError: (_) {
+        if (!mounted || requestId != _statusRequestId) return;
+        setState(() {
+          _statusMessage = null;
+          _isStatusLoading = false;
+          _hasStatusError = true;
+        });
+      },
+      onDisconnected: () {
+        if (!mounted || requestId != _statusRequestId) return;
+        setState(() {
+          _statusMessage = null;
+          _isStatusLoading = false;
+        });
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _statusRequestId++;
+    _statusWsService.disconnect();
+    super.dispose();
+  }
+
+  (String statusText, bool? isActive, bool isLoading) _resolveStatusRowProps() {
+    if (_isStatusLoading) {
+      return ('Connecting...', null, true);
+    }
+
+    if (_hasStatusError ||
+        _statusWsService.connectionState == GatewayStatusConnectionState.error ||
+        _statusWsService.connectionState ==
+            GatewayStatusConnectionState.disconnected) {
+      return ('Disconnected', false, false);
+    }
+
+    final msg = _statusMessage;
+    if (msg != null) {
+      final raw = msg.status.trim();
+      final String text;
+      if (raw.toLowerCase() == 'ok' || raw.toLowerCase() == 'active') {
+        text = 'Active';
+      } else if (raw.isEmpty) {
+        text = msg.isOk ? 'Active' : 'Inactive';
+      } else {
+        text = raw;
+      }
+      return (text, msg.isOk, false);
+    }
+
+    return ('Inactive', false, false);
   }
 
   @override
@@ -45,6 +162,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final activeGateway = context.watch<ActiveGatewayController>();
     final gateway = activeGateway.gateway;
     final selectedPort = activeGateway.port;
+
+    final (wsStatusText, wsIsActive, wsIsLoading) = _resolveStatusRowProps();
 
     return Center(
       child: ConstrainedBox(
@@ -110,6 +229,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
               GatewayStatusRow(
                 gateway: gateway,
                 healthService: widget.gatewayHealthService,
+              ),
+              const SizedBox(height: 8),
+              globalni_status_row.GatewayStatusRow(
+                host: 'WebSocket status:',
+                statusText: wsStatusText,
+                isActive: wsIsActive,
+                isLoading: wsIsLoading,
               ),
             ],
 
