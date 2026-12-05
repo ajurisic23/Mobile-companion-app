@@ -14,6 +14,9 @@ class LiveCanController extends ChangeNotifier {
   final GatewayWebSocketService _webSocketService;
   final LiveSignalStore _signalStore;
 
+  int _sessionId = 0;
+  bool _isDisposed = false;
+
   bool get isConnected => _webSocketService.isConnected;
 
   GatewayWebSocketStatus get status => _webSocketService.status;
@@ -22,9 +25,14 @@ class LiveCanController extends ChangeNotifier {
     required GatewayInfo gateway,
     required CanPort canPort,
   }) async {
-    if (!canPort.enabled) return;
+    if (_isDisposed || !canPort.enabled) return;
 
-    await disconnect();
+    final currentSession = ++_sessionId;
+
+    await _webSocketService.disconnect();
+    _signalStore.clear();
+
+    if (_isDisposed || currentSession != _sessionId) return;
 
     try {
       await _webSocketService.connect(
@@ -32,16 +40,33 @@ class LiveCanController extends ChangeNotifier {
         port: gateway.port,
         canPort: canPort.name,
         onMessage: (rawMessage) {
+          if (_isDisposed || currentSession != _sessionId) return;
           _signalStore.applyRawJson(rawMessage);
         },
       );
     } finally {
-      notifyListeners();
+      _safeNotifyListeners();
     }
   }
 
   Future<void> disconnect() async {
+    _sessionId++;
     await _webSocketService.disconnect();
-    notifyListeners();
+    _signalStore.clear();
+    _safeNotifyListeners();
+  }
+
+  void _safeNotifyListeners() {
+    if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    _sessionId++;
+    _webSocketService.disconnect();
+    super.dispose();
   }
 }
