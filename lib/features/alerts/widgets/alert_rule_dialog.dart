@@ -7,7 +7,7 @@ class AlertRuleDialog extends StatefulWidget {
   const AlertRuleDialog({
     super.key,
     this.initialRule,
-    this.gatewayId = 'gw-01',
+    this.gatewayId = '',
     this.availableSignals = const [],
   });
 
@@ -137,6 +137,11 @@ class _AlertRuleDialogState extends State<AlertRuleDialog> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final selectedSignal = widget.availableSignals.contains(_signalController.text)
+        ? _signalController.text
+        : (widget.availableSignals.isNotEmpty
+        ? widget.availableSignals.first
+        : null);
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
@@ -157,25 +162,27 @@ class _AlertRuleDialogState extends State<AlertRuleDialog> {
               const SizedBox(height: 20),
               if (widget.availableSignals.isNotEmpty)
                 DropdownButtonFormField<String>(
-                  initialValue: widget.availableSignals
-                      .contains(_signalController.text)
-                      ? _signalController.text
-                      : widget.availableSignals.first,
+                  initialValue: selectedSignal,
+                  isExpanded: true,
                   decoration: const InputDecoration(
                     labelText: 'Signal',
                     border: OutlineInputBorder(),
                   ),
                   items: widget.availableSignals
                       .map(
-                        (signal) => DropdownMenuItem(
+                        (signal) => DropdownMenuItem<String>(
                       value: signal,
-                      child: Text(signal),
+                      child: Text(
+                        signal,
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                      ),
                     ),
                   )
                       .toList(),
                   onChanged: (value) {
                     if (value != null) {
-                      _signalController.text = value;
+                      setState(() => _signalController.text = value);
                     }
                   },
                 )
@@ -196,14 +203,14 @@ class _AlertRuleDialogState extends State<AlertRuleDialog> {
                 ),
               const SizedBox(height: 14),
               DropdownButtonFormField<AlertOperator>(
-                initialValue: _operator,
+                value: _operator,
                 decoration: const InputDecoration(
                   labelText: 'Operator',
                   border: OutlineInputBorder(),
                 ),
                 items: AlertOperator.values
                     .map(
-                      (op) => DropdownMenuItem(
+                      (op) => DropdownMenuItem<AlertOperator>(
                     value: op,
                     child: Text(_operatorLabel(op)),
                   ),
@@ -291,14 +298,14 @@ class _AlertRuleDialogState extends State<AlertRuleDialog> {
               ),
               const SizedBox(height: 14),
               DropdownButtonFormField<AlertSeverity>(
-                initialValue: _severity,
+                value: _severity,
                 decoration: const InputDecoration(
                   labelText: 'Severity',
                   border: OutlineInputBorder(),
                 ),
                 items: AlertSeverity.values
                     .map(
-                      (severity) => DropdownMenuItem(
+                      (severity) => DropdownMenuItem<AlertSeverity>(
                     value: severity,
                     child: Text(_severityLabel(severity)),
                   ),
@@ -317,9 +324,9 @@ class _AlertRuleDialogState extends State<AlertRuleDialog> {
               ),
               const SizedBox(height: 8),
               SecondaryButton(
-                  label: "Cancel",
-                  onPressed: () => Navigator.of(context).pop()
-              )
+                label: 'Cancel',
+                onPressed: () => Navigator.of(context).pop(),
+              ),
             ],
           ),
         ),
@@ -331,7 +338,7 @@ class _AlertRuleDialogState extends State<AlertRuleDialog> {
 Future<AlertRule?> showAlertRuleDialog(
     BuildContext context, {
       AlertRule? initialRule,
-      String gatewayId = 'gw-01',
+      String gatewayId = '',
       List<String> availableSignals = const [],
     }) {
   return showDialog<AlertRule>(
