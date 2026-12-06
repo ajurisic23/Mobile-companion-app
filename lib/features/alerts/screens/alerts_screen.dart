@@ -25,10 +25,10 @@ class AlertsScreen extends StatelessWidget {
               ),
             ],
           ),
-          const Expanded(
+          Expanded(
             child: TabBarView(
               children: [
-                AlertsHistoryTab(),
+                const AlertsHistoryTab(),
                 AlertRulesTab(),
               ],
             ),
