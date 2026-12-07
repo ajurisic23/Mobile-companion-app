@@ -1,6 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_companion_app/features/dashboard/models/favorite_signal_key.dart';
 import 'package:mobile_companion_app/features/dashboard/state/favorites_controller.dart';
+import 'package:mobile_companion_app/features/dashboard/services/favorites_storage_service.dart';
+
+import '../mocks/fake_shared_preferences_async.dart';
 
 void main() {
   late FavoritesController controller;
@@ -153,6 +156,95 @@ void main() {
 
       expect(snapshot, equals({key}));
       expect(controller.favorites, equals({key, otherKey}));
+    });
+  });
+
+  group('FavoritesController persistence', () {
+    late FakeSharedPreferencesAsync preferences;
+    late FavoritesStorageService storageService;
+    late FavoritesController controller;
+
+    const engineSpeed = FavoriteSignalKey(
+      gatewayHost: '192.168.0.100',
+      gatewayPort: 10000,
+      canPort: 'can0',
+      signalTag: 'engine_speed',
+    );
+
+    const fuelLevel = FavoriteSignalKey(
+      gatewayHost: '192.168.0.100',
+      gatewayPort: 10000,
+      canPort: 'can0',
+      signalTag: 'fuel_level',
+    );
+
+    setUp(() {
+      preferences = FakeSharedPreferencesAsync();
+
+      storageService = FavoritesStorageService(preferences: preferences);
+
+      controller = FavoritesController(storageService: storageService);
+    });
+
+    tearDown(() async {
+      await controller.waitForPendingSaves();
+      controller.dispose();
+    });
+
+    test('automatically saves an added favorite', () async {
+      controller.addFavorite(engineSpeed);
+
+      await controller.waitForPendingSaves();
+
+      expect(await storageService.loadFavorites(), equals({engineSpeed}));
+    });
+
+    test('updates storage when a favorite is removed', () async {
+      controller.addFavorite(engineSpeed);
+      controller.addFavorite(fuelLevel);
+      controller.removeFavorite(engineSpeed);
+
+      await controller.waitForPendingSaves();
+
+      expect(await storageService.loadFavorites(), equals({fuelLevel}));
+    });
+
+    test('preserves final state after rapid favorite changes', () async {
+      controller.addFavorite(engineSpeed);
+      controller.addFavorite(fuelLevel);
+      controller.removeFavorite(engineSpeed);
+      controller.toggleFavorite(fuelLevel);
+      controller.toggleFavorite(engineSpeed);
+
+      await controller.waitForPendingSaves();
+
+      expect(controller.favorites, equals({engineSpeed}));
+      expect(
+        await storageService.loadFavorites(),
+        equals(controller.favorites),
+      );
+    });
+
+    test('continues saving after a previous write failure', () async {
+      preferences.failOnWrite = true;
+
+      controller.addFavorite(engineSpeed);
+
+      await controller.waitForPendingSaves();
+
+      expect(controller.isFavorite(engineSpeed), isTrue);
+      expect(await storageService.loadFavorites(), isEmpty);
+
+      preferences.failOnWrite = false;
+
+      controller.addFavorite(fuelLevel);
+
+      await controller.waitForPendingSaves();
+
+      expect(
+        await storageService.loadFavorites(),
+        equals({engineSpeed, fuelLevel}),
+      );
     });
   });
 }

@@ -9,6 +9,10 @@ import 'package:mobile_companion_app/features/dashboard/interfaces/can_signal_so
 import 'package:mobile_companion_app/features/dashboard/models/favorite_signal_key.dart';
 import 'package:mobile_companion_app/features/dashboard/screens/dashboard_preview_screen.dart';
 import 'package:mobile_companion_app/features/dashboard/state/favorites_controller.dart';
+import 'package:mobile_companion_app/features/dashboard/initialization/favorites_initializer.dart';
+import 'package:mobile_companion_app/features/dashboard/services/favorites_storage_service.dart';
+
+import '../mocks/fake_shared_preferences_async.dart';
 
 class _TestCanSignalSource implements CanSignalSource {
   final _controller = StreamController<List<SignalDisplayData>>();
@@ -248,6 +252,42 @@ void main() {
             .isFavorite,
         isTrue,
       );
+    });
+
+    testWidgets('displays previously stored favorite signals', (tester) async {
+      final preferences = FakeSharedPreferencesAsync();
+
+      final storageService = FavoritesStorageService(preferences: preferences);
+
+      await storageService.saveFavorites({_fuelKey});
+
+      final initialized = await FavoritesInitializer.initialize(
+        storageService: storageService,
+      );
+
+      favorites.dispose();
+
+      favorites = FavoritesController(
+        storageService: initialized.storage,
+        initialFavorites: initialized.favorites,
+      );
+
+      await startDashboard(tester);
+
+      expect(favorites.isFavorite(_fuelKey), isTrue);
+
+      expect(
+        tester
+            .widget<FavoriteToggleButton>(_favoriteButtonFor('fuel_level'))
+            .isFavorite,
+        isTrue,
+      );
+
+      await tester.tap(find.text('Favorites'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Fuel level'), findsOneWidget);
+      expect(find.text('Engine speed'), findsNothing);
     });
   });
 }
