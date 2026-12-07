@@ -27,7 +27,6 @@ class DashboardScreen extends StatefulWidget {
 
   final CanPortsService? canPortsService;
   final GatewayHealthService? gatewayHealthService;
-
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
@@ -35,28 +34,28 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   late final LiveCanSignalSource _signalSource;
   late final GatewayStatusWebSocketService _statusWsService;
+  late final LiveCanController _liveCanController;
 
   bool _isConnecting = false;
   bool _connectionFailed = false;
-
   GatewayInfo? _observedGateway;
   GatewayStatusMessage? _statusMessage;
   bool _isStatusLoading = false;
   bool _hasStatusError = false;
   int _statusRequestId = 0;
+  int _canRequestId = 0;
 
   @override
   void initState() {
     super.initState();
-
     _signalSource = LiveCanSignalSource(context.read<LiveSignalStore>());
+    _liveCanController = context.read<LiveCanController>();
     _statusWsService = GatewayStatusWebSocketService();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-
     final currentGateway = context.read<ActiveGatewayController>().gateway;
     final hasChanged = switch ((_observedGateway, currentGateway)) {
       (null, null) => false,
@@ -66,13 +65,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     if (hasChanged) {
       _observedGateway = currentGateway;
-      _syncStatusWebSocket(currentGateway);
+      _onGatewayChanged(currentGateway);
     }
+  }
+
+  Future<void> _onGatewayChanged(GatewayInfo? gateway) async {
+    _canRequestId++;
+    await _liveCanController.disconnect();
+
+    if (mounted) {
+      setState(() {
+        _isConnecting = false;
+        _connectionFailed = false;
+      });
+    }
+
+    await _syncStatusWebSocket(gateway);
   }
 
   Future<void> _syncStatusWebSocket(GatewayInfo? gateway) async {
     final requestId = ++_statusRequestId;
-
     await _statusWsService.disconnect();
 
     if (!mounted || requestId != _statusRequestId) return;
@@ -124,7 +136,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void dispose() {
     _statusRequestId++;
+    _canRequestId++;
     _statusWsService.disconnect();
+    _liveCanController.disconnect();
     super.dispose();
   }
 
@@ -175,13 +189,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
               gateway: gateway,
               selectedPort: selectedPort,
               onSelected: (canPort) async {
-                if (gateway == null || !canPort.enabled || _isConnecting) {
+                if (gateway == null || !canPort.enabled) {
                   return;
                 }
 
-                final liveCanController = context.read<LiveCanController>();
-
-                final signalStore = context.read<LiveSignalStore>();
+                final requestId = ++_canRequestId;
 
                 setState(() {
                   _isConnecting = true;
@@ -191,30 +203,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 activeGateway.selectPort(canPort);
 
                 try {
-                  await liveCanController.disconnect();
-
-                  signalStore.clear();
-
-                  await liveCanController.connect(
+                  await _liveCanController.connect(
                     gateway: gateway,
                     canPort: canPort,
                   );
 
-                  if (!mounted) return;
+                  if (!mounted || requestId != _canRequestId) return;
 
                   setState(() {
-                    _connectionFailed = !liveCanController.isConnected;
+                    _connectionFailed = !_liveCanController.isConnected;
                   });
                 } catch (error) {
                   debugPrint('CAN connection failed: $error');
 
-                  if (!mounted) return;
+                  if (!mounted || requestId != _canRequestId) return;
 
                   setState(() {
                     _connectionFailed = true;
                   });
                 } finally {
-                  if (mounted) {
+                  if (mounted && requestId == _canRequestId) {
                     setState(() {
                       _isConnecting = false;
                     });
