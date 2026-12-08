@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mobile_companion_app/core/widgets/buttons/secondary_button.dart';
 import 'package:mobile_companion_app/core/widgets/feedback/inline_error.dart';
 import 'package:mobile_companion_app/features/gateway/models/can_port.dart';
 import 'package:mobile_companion_app/features/gateway/models/gateway_info.dart';
-import 'package:mobile_companion_app/features/settings/models/can_reader_config.dart';
+import 'package:mobile_companion_app/features/settings/models/can_config_update.dart';
 import 'package:mobile_companion_app/features/settings/services/can_config_service.dart';
-import 'package:mobile_companion_app/features/settings/utils/network_failure_message.dart';
+import 'package:mobile_companion_app/features/settings/services/profile_service.dart';
+import 'package:mobile_companion_app/features/settings/state/can_config_controller.dart';
+import 'package:mobile_companion_app/features/settings/widgets/can_config_form.dart';
 
 class CanConfigSection extends StatefulWidget {
   const CanConfigSection({
@@ -13,96 +17,91 @@ class CanConfigSection extends StatefulWidget {
     required this.gateway,
     required this.canPort,
     this.service,
-    this.initiallyExpanded=false,
+    this.profileService,
+    this.initiallyExpanded = false,
+    this.refreshInterval = const Duration(seconds: 10),
   });
 
   final GatewayInfo? gateway;
   final CanPort? canPort;
   final CanConfigService? service;
+  final ProfileService? profileService;
   final bool initiallyExpanded;
+  final Duration? refreshInterval;
 
   @override
   State<CanConfigSection> createState() => _CanConfigSectionState();
 }
 
 class _CanConfigSectionState extends State<CanConfigSection> {
-  late final CanConfigService _service = widget.service ?? CanConfigService();
+  late final CanConfigController _controller = CanConfigController(
+    service: widget.service,
+    profileService: widget.profileService,
+  );
 
-  bool _isLoading = false;
-  CanReaderConfig? _config;
-  String? _errorMessage;
-  int _requestId = 0;
+  late bool _expanded = widget.initiallyExpanded;
+  bool _editing = false;
+  Timer? _timer;
 
   @override
   void initState() {
     super.initState();
-    _start();
+    _controller.setTarget(gateway: widget.gateway, canPort: widget.canPort);
+
+    final interval = widget.refreshInterval;
+    if (interval != null) {
+      _timer = Timer.periodic(interval, (_) => _refreshQuietly());
+    }
   }
 
   @override
   void didUpdateWidget(CanConfigSection oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    final gatewayChanged = oldWidget.gateway?.host != widget.gateway?.host ||
-        oldWidget.gateway?.port != widget.gateway?.port;
-    final portChanged = oldWidget.canPort?.name != widget.canPort?.name;
+    final targetChanged = oldWidget.gateway?.host != widget.gateway?.host ||
+        oldWidget.gateway?.port != widget.gateway?.port ||
+        oldWidget.canPort?.name != widget.canPort?.name;
+    if (targetChanged) {
+      _editing = false;
+    }
 
-    if (gatewayChanged || portChanged) {
-      _start();
+    _controller.setTarget(gateway: widget.gateway, canPort: widget.canPort);
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _refreshQuietly() {
+    if (_expanded && !_editing) {
+      _controller.refresh();
     }
   }
 
-  void _start() {
-    final gateway = widget.gateway;
-    final canPort = widget.canPort;
-    final requestId = ++_requestId;
-
-    _config = null;
-    _errorMessage = null;
-
-    if (gateway == null || canPort == null) {
-      _isLoading = false;
-      return;
-    }
-
-    _isLoading = true;
-    _fetch(gateway, canPort, requestId);
+  void _onExpansionChanged(bool expanded) {
+    _expanded = expanded;
+    _refreshQuietly();
   }
 
-  Future<void> _fetch(
-      GatewayInfo gateway,
-      CanPort canPort,
-      int requestId,
-      ) async {
-    try {
-      final config = await _service.fetchReaderConfig(
-        host: gateway.host,
-        port: gateway.port,
-        canPort: canPort.name,
-      );
-
-      if (!mounted || requestId != _requestId) {
-        return;
-      }
-
-      setState(() {
-        _config = config;
-        _isLoading = false;
-      });
-    } catch (error) {
-      if (!mounted || requestId != _requestId) {
-        return;
-      }
-
-      setState(() {
-        _errorMessage = networkFailureMessage(error);
-        _isLoading = false;
-      });
-    }
+  void _startEditing() {
+    _controller.clearSaveResult();
+    setState(() => _editing = true);
+    _controller.loadProfiles();
   }
 
-  void _retry() {
-    setState(_start);
+  void _cancelEditing() {
+    _controller.clearSaveResult();
+    setState(() => _editing = false);
+  }
+
+  Future<void> _save(CanConfigUpdate update) async {
+    final saved = await _controller.save(update);
+    if (saved && mounted) {
+      setState(() => _editing = false);
+    }
   }
 
   @override
@@ -116,6 +115,7 @@ class _CanConfigSectionState extends State<CanConfigSection> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: ExpansionTile(
         initiallyExpanded: widget.initiallyExpanded,
+        onExpansionChanged: _onExpansionChanged,
         leading: Icon(
           Icons.settings_input_component_outlined,
           color: scheme.primary,
@@ -130,7 +130,12 @@ class _CanConfigSectionState extends State<CanConfigSection> {
               : 'Reader configuration of ${canPort.name}',
         ),
         childrenPadding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-        children: [_buildBody()],
+        children: [
+          ListenableBuilder(
+            listenable: _controller,
+            builder: (context, _) => _buildBody(),
+          ),
+        ],
       ),
     );
   }
@@ -148,7 +153,7 @@ class _CanConfigSectionState extends State<CanConfigSection> {
       );
     }
 
-    if (_isLoading) {
+    if (_controller.isLoading) {
       return const Row(
         children: [
           SizedBox(
@@ -162,25 +167,44 @@ class _CanConfigSectionState extends State<CanConfigSection> {
       );
     }
 
-    final errorMessage = _errorMessage;
+    final errorMessage = _controller.loadError;
     if (errorMessage != null) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           InlineError(message: errorMessage),
           const SizedBox(height: 12),
-          SecondaryButton(label: 'Try again', onPressed: _retry),
+          SecondaryButton(label: 'Try again', onPressed: _controller.load),
         ],
       );
     }
 
-    final config = _config;
+    final config = _controller.config;
     if (config == null) {
       return const SizedBox.shrink();
     }
 
+    if (_editing) {
+      return CanConfigForm(
+        config: config,
+        isSaving: _controller.isSaving,
+        errorMessage: _controller.saveError,
+        profiles: _controller.profiles,
+        isLoadingProfiles: _controller.isLoadingProfiles,
+        profilesError: _controller.profilesError,
+        onRetryProfiles: _controller.loadProfiles,
+        onSave: _save,
+        onCancel: _cancelEditing,
+      );
+    }
+
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_controller.saveSucceeded) ...[
+          _SavedMessage(sideEffects: _controller.sideEffects),
+          const SizedBox(height: 12),
+        ],
         _ConfigRow(label: 'Reader enabled', value: _yesNo(config.enabled)),
         _ConfigRow(label: 'Baud rate', value: config.baudRateLabel ?? '—'),
         _ConfigRow(
@@ -196,6 +220,13 @@ class _CanConfigSectionState extends State<CanConfigSection> {
           label: 'Transceiver power',
           value: _onOff(config.transceiverPower),
         ),
+        const SizedBox(height: 4),
+        SecondaryButton(
+          label: 'Edit configuration',
+          onPressed: _startEditing,
+        ),
+        const SizedBox(height: 8),
+        SecondaryButton(label: 'Refresh', onPressed: _controller.load),
       ],
     );
   }
@@ -223,6 +254,46 @@ class _Message extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Text(text);
+  }
+}
+
+class _SavedMessage extends StatelessWidget {
+  const _SavedMessage({required this.sideEffects});
+
+  final List<String> sideEffects;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = scheme.onPrimaryContainer;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: scheme.primaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.check_circle_outline, color: color),
+              const SizedBox(width: 8),
+              Text(
+                'Configuration saved.',
+                style: TextStyle(color: color, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+          for (final effect in sideEffects)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, left: 32),
+              child: Text(effect, style: TextStyle(color: color)),
+            ),
+        ],
+      ),
+    );
   }
 }
 
