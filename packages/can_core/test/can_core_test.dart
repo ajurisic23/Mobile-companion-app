@@ -60,5 +60,33 @@ void main() {
 
       expect(signal.value, '564.3000000000001');
     });
+    test('preserves timestamp and status when toggling favorite', () {
+      final updatedAt = DateTime.utc(2026, 12, 8, 20);
+
+      final signal = SignalDisplayData(
+        tag: 'engine_speed',
+        name: 'Engine speed',
+        value: '1200',
+        unit: 'rpm',
+        lastUpdatedAt: updatedAt,
+        status: SignalStatus.stale,
+      );
+
+      final favorite = signal.copyWith(isFavorite: true);
+
+      expect(favorite.isFavorite, isTrue);
+      expect(favorite.lastUpdatedAt, updatedAt);
+      expect(favorite.status, SignalStatus.stale);
+      expect(favorite.tag, signal.tag);
+      expect(favorite.name, signal.name);
+      expect(favorite.value, signal.value);
+      expect(favorite.unit, signal.unit);
+
+      final unfavorite = favorite.copyWith(isFavorite: false);
+
+      expect(unfavorite.isFavorite, isFalse);
+      expect(unfavorite.lastUpdatedAt, updatedAt);
+      expect(unfavorite.status, SignalStatus.stale);
+    });
   });
 }
