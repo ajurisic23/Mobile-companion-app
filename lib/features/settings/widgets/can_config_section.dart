@@ -10,6 +10,7 @@ import 'package:mobile_companion_app/features/settings/services/can_config_servi
 import 'package:mobile_companion_app/features/settings/services/profile_service.dart';
 import 'package:mobile_companion_app/features/settings/state/can_config_controller.dart';
 import 'package:mobile_companion_app/features/settings/widgets/can_config_form.dart';
+import 'package:mobile_companion_app/core/widgets/feedback/inline_success.dart';
 
 class CanConfigSection extends StatefulWidget {
   const CanConfigSection({
@@ -58,7 +59,8 @@ class _CanConfigSectionState extends State<CanConfigSection> {
   void didUpdateWidget(CanConfigSection oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    final targetChanged = oldWidget.gateway?.host != widget.gateway?.host ||
+    final targetChanged =
+        oldWidget.gateway?.host != widget.gateway?.host ||
         oldWidget.gateway?.port != widget.gateway?.port ||
         oldWidget.canPort?.name != widget.canPort?.name;
     if (targetChanged) {
@@ -202,15 +204,15 @@ class _CanConfigSectionState extends State<CanConfigSection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_controller.saveSucceeded) ...[
-          _SavedMessage(sideEffects: _controller.sideEffects),
+          InlineSuccess(
+            message: 'Configuration saved.',
+            details: _controller.sideEffects,
+          ),
           const SizedBox(height: 12),
         ],
         _ConfigRow(label: 'Reader enabled', value: _yesNo(config.enabled)),
         _ConfigRow(label: 'Baud rate', value: config.baudRateLabel ?? '—'),
-        _ConfigRow(
-          label: 'Active profile',
-          value: config.activeProfile ?? '—',
-        ),
+        _ConfigRow(label: 'Active profile', value: config.activeProfile ?? '—'),
         _ConfigRow(label: 'Termination', value: _onOff(config.termination)),
         _ConfigRow(
           label: 'Discovery mode',
@@ -221,10 +223,7 @@ class _CanConfigSectionState extends State<CanConfigSection> {
           value: _onOff(config.transceiverPower),
         ),
         const SizedBox(height: 4),
-        SecondaryButton(
-          label: 'Edit configuration',
-          onPressed: _startEditing,
-        ),
+        SecondaryButton(label: 'Edit configuration', onPressed: _startEditing),
         const SizedBox(height: 8),
         SecondaryButton(label: 'Refresh', onPressed: _controller.load),
       ],
@@ -254,46 +253,6 @@ class _Message extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Text(text);
-  }
-}
-
-class _SavedMessage extends StatelessWidget {
-  const _SavedMessage({required this.sideEffects});
-
-  final List<String> sideEffects;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final color = scheme.onPrimaryContainer;
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: scheme.primaryContainer,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.check_circle_outline, color: color),
-              const SizedBox(width: 8),
-              Text(
-                'Configuration saved.',
-                style: TextStyle(color: color, fontWeight: FontWeight.w600),
-              ),
-            ],
-          ),
-          for (final effect in sideEffects)
-            Padding(
-              padding: const EdgeInsets.only(top: 4, left: 32),
-              child: Text(effect, style: TextStyle(color: color)),
-            ),
-        ],
-      ),
-    );
   }
 }
 
