@@ -11,22 +11,28 @@ import 'package:mobile_companion_app/features/settings/services/mqtt_config_serv
 import 'package:provider/provider.dart';
 
 class _FakeCanConfigService extends CanConfigService {
+  int calls = 0;
+
   @override
   Future<CanReaderConfig> fetchReaderConfig({
     required String host,
     required int port,
     required String canPort,
   }) async {
+    calls++;
     return const CanReaderConfig(baudRate: 250000);
   }
 }
 
 class _FakeMqttConfigService extends MqttConfigService {
+  int calls = 0;
+
   @override
   Future<MqttConfig> fetchConfig({
     required String host,
     required int port,
   }) async {
+    calls++;
     return const MqttConfig(
       broker: 'broker.local',
       port: 1883,
@@ -41,9 +47,20 @@ class _FakeMqttConfigService extends MqttConfigService {
   }
 }
 
+ActiveGatewayController _activeGateway() {
+  return ActiveGatewayController()
+    ..selectGateway(
+      GatewayInfo(name: 'Test gateway', host: '192.168.0.100', port: 10000),
+    )
+    ..selectPort(CanPort(name: 'can0', halName: 'CAN1', enabled: true));
+}
+
 Future<void> _pump(
   WidgetTester tester, {
   required ActiveGatewayController activeGateway,
+  _FakeCanConfigService? canService,
+  _FakeMqttConfigService? mqttService,
+  Duration? refreshInterval,
 }) async {
   tester.view.physicalSize = const Size(800, 2000);
   tester.view.devicePixelRatio = 1;
@@ -55,8 +72,9 @@ Future<void> _pump(
       child: MaterialApp(
         home: Scaffold(
           body: SettingsScreen(
-            canConfigService: _FakeCanConfigService(),
-            mqttConfigService: _FakeMqttConfigService(),
+            canConfigService: canService ?? _FakeCanConfigService(),
+            mqttConfigService: mqttService ?? _FakeMqttConfigService(),
+            refreshInterval: refreshInterval,
           ),
         ),
       ),
@@ -102,13 +120,7 @@ void main() {
   });
 
   testWidgets('shows the configuration of the active port', (tester) async {
-    final activeGateway = ActiveGatewayController()
-      ..selectGateway(
-        GatewayInfo(name: 'Test gateway', host: '192.168.0.100', port: 10000),
-      )
-      ..selectPort(CanPort(name: 'can0', halName: 'CAN1', enabled: true));
-
-    await _pump(tester, activeGateway: activeGateway);
+    await _pump(tester, activeGateway: _activeGateway());
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Readers / CAN ports'));
@@ -118,17 +130,42 @@ void main() {
   });
 
   testWidgets('shows the MQTT settings of the active gateway', (tester) async {
-    final activeGateway = ActiveGatewayController()
-      ..selectGateway(
-        GatewayInfo(name: 'Test gateway', host: '192.168.0.100', port: 10000),
-      );
-
-    await _pump(tester, activeGateway: activeGateway);
+    await _pump(tester, activeGateway: _activeGateway());
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('MQTT Broker'));
     await tester.pumpAndSettle();
 
     expect(find.text('broker.local'), findsOneWidget);
+  });
+
+  testWidgets('refreshes the open sections with one shared timer', (
+    tester,
+  ) async {
+    final canService = _FakeCanConfigService();
+    final mqttService = _FakeMqttConfigService();
+
+    await _pump(
+      tester,
+      activeGateway: _activeGateway(),
+      canService: canService,
+      mqttService: mqttService,
+      refreshInterval: const Duration(seconds: 10),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Readers / CAN ports'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('MQTT Broker'));
+    await tester.pumpAndSettle();
+
+    final canBefore = canService.calls;
+    final mqttBefore = mqttService.calls;
+
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump();
+
+    expect(canService.calls, canBefore + 1);
+    expect(mqttService.calls, mqttBefore + 1);
   });
 }
