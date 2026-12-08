@@ -6,7 +6,7 @@ import 'package:mobile_companion_app/features/settings/models/can_profile.dart';
 import 'package:mobile_companion_app/features/settings/models/can_reader_config.dart';
 import 'package:mobile_companion_app/features/settings/services/can_config_service.dart';
 import 'package:mobile_companion_app/features/settings/services/profile_service.dart';
-import 'package:mobile_companion_app/features/settings/utils/network_failure_message.dart';
+import 'package:mobile_companion_app/core/network/network_failure_message.dart';
 import 'package:mobile_companion_app/core/network/network_exception.dart';
 
 class CanConfigController extends ChangeNotifier {

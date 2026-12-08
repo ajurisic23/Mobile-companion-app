@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_companion_app/core/network/network_exception.dart';
-import 'package:mobile_companion_app/features/settings/utils/network_failure_message.dart';
+import 'package:mobile_companion_app/core/network/network_failure_message.dart';
 
 void main() {
   test('explains a timeout', () {
