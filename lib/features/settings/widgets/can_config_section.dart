@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:mobile_companion_app/core/widgets/buttons/secondary_button.dart';
 import 'package:mobile_companion_app/core/widgets/feedback/inline_error.dart';
@@ -20,7 +18,7 @@ class CanConfigSection extends StatefulWidget {
     this.service,
     this.profileService,
     this.initiallyExpanded = false,
-    this.refreshInterval = const Duration(seconds: 10),
+    this.refreshSignal,
   });
 
   final GatewayInfo? gateway;
@@ -28,7 +26,7 @@ class CanConfigSection extends StatefulWidget {
   final CanConfigService? service;
   final ProfileService? profileService;
   final bool initiallyExpanded;
-  final Duration? refreshInterval;
+  final Listenable? refreshSignal;
 
   @override
   State<CanConfigSection> createState() => _CanConfigSectionState();
@@ -42,22 +40,22 @@ class _CanConfigSectionState extends State<CanConfigSection> {
 
   late bool _expanded = widget.initiallyExpanded;
   bool _editing = false;
-  Timer? _timer;
 
   @override
   void initState() {
     super.initState();
     _controller.setTarget(gateway: widget.gateway, canPort: widget.canPort);
-
-    final interval = widget.refreshInterval;
-    if (interval != null) {
-      _timer = Timer.periodic(interval, (_) => _refreshQuietly());
-    }
+    widget.refreshSignal?.addListener(_refreshQuietly);
   }
 
   @override
   void didUpdateWidget(CanConfigSection oldWidget) {
     super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.refreshSignal != widget.refreshSignal) {
+      oldWidget.refreshSignal?.removeListener(_refreshQuietly);
+      widget.refreshSignal?.addListener(_refreshQuietly);
+    }
 
     final targetChanged =
         oldWidget.gateway?.host != widget.gateway?.host ||
@@ -72,7 +70,7 @@ class _CanConfigSectionState extends State<CanConfigSection> {
 
   @override
   void dispose() {
-    _timer?.cancel();
+    widget.refreshSignal?.removeListener(_refreshQuietly);
     _controller.dispose();
     super.dispose();
   }

@@ -15,11 +15,13 @@ class MqttConfigSection extends StatefulWidget {
     required this.gateway,
     this.service,
     this.initiallyExpanded = false,
+    this.refreshSignal,
   });
 
   final GatewayInfo? gateway;
   final MqttConfigService? service;
   final bool initiallyExpanded;
+  final Listenable? refreshSignal;
 
   @override
   State<MqttConfigSection> createState() => _MqttConfigSectionState();
@@ -30,17 +32,24 @@ class _MqttConfigSectionState extends State<MqttConfigSection> {
     service: widget.service,
   );
 
+  late bool _expanded = widget.initiallyExpanded;
   bool _editing = false;
 
   @override
   void initState() {
     super.initState();
     _controller.setTarget(gateway: widget.gateway);
+    widget.refreshSignal?.addListener(_refreshQuietly);
   }
 
   @override
   void didUpdateWidget(MqttConfigSection oldWidget) {
     super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.refreshSignal != widget.refreshSignal) {
+      oldWidget.refreshSignal?.removeListener(_refreshQuietly);
+      widget.refreshSignal?.addListener(_refreshQuietly);
+    }
 
     final targetChanged =
         oldWidget.gateway?.host != widget.gateway?.host ||
@@ -54,14 +63,20 @@ class _MqttConfigSectionState extends State<MqttConfigSection> {
 
   @override
   void dispose() {
+    widget.refreshSignal?.removeListener(_refreshQuietly);
     _controller.dispose();
     super.dispose();
   }
 
-  void _onExpansionChanged(bool expanded) {
-    if (expanded && !_editing) {
+  void _refreshQuietly() {
+    if (_expanded && !_editing) {
       _controller.refresh();
     }
+  }
+
+  void _onExpansionChanged(bool expanded) {
+    _expanded = expanded;
+    _refreshQuietly();
   }
 
   void _startEditing() {
@@ -80,7 +95,7 @@ class _MqttConfigSectionState extends State<MqttConfigSection> {
       type: DialogType.warning,
       title: 'Save MQTT settings?',
       description:
-      'Changing the connection settings can briefly disconnect the '
+          'Changing the connection settings can briefly disconnect the '
           'gateway from the MQTT broker.',
       confirmLabel: 'Save',
     );

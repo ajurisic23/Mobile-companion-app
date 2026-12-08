@@ -5,18 +5,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_companion_app/core/network/network_exception.dart';
 import 'package:mobile_companion_app/features/gateway/models/can_port.dart';
 import 'package:mobile_companion_app/features/gateway/models/gateway_info.dart';
-import 'package:mobile_companion_app/features/settings/models/can_reader_config.dart';
-import 'package:mobile_companion_app/features/settings/services/can_config_service.dart';
-import 'package:mobile_companion_app/features/settings/widgets/can_config_section.dart';
 import 'package:mobile_companion_app/features/settings/models/can_config_update.dart';
 import 'package:mobile_companion_app/features/settings/models/can_profile.dart';
+import 'package:mobile_companion_app/features/settings/models/can_reader_config.dart';
+import 'package:mobile_companion_app/features/settings/services/can_config_service.dart';
 import 'package:mobile_companion_app/features/settings/services/profile_service.dart';
+import 'package:mobile_companion_app/features/settings/widgets/can_config_section.dart';
 
 typedef _Handler = Future<CanReaderConfig> Function(
-    String host,
-    int port,
-    String canPort,
-    );
+  String host,
+  int port,
+  String canPort,
+);
 
 class _FakeCanConfigService extends CanConfigService {
   _FakeCanConfigService(this._handler, {this.onUpdate});
@@ -50,6 +50,10 @@ class _FakeCanConfigService extends CanConfigService {
   }
 }
 
+class _Signal extends ChangeNotifier {
+  void tick() => notifyListeners();
+}
+
 final _gateway = GatewayInfo(
   name: 'Test gateway',
   host: '192.168.0.100',
@@ -74,7 +78,7 @@ const _profiles = [
 
 class _FakeProfileService extends ProfileService {
   _FakeProfileService([Future<List<CanProfile>> Function()? onFetch])
-      : _onFetch = onFetch ?? (() async => _profiles);
+    : _onFetch = onFetch ?? (() async => _profiles);
 
   final Future<List<CanProfile>> Function() _onFetch;
   int calls = 0;
@@ -90,12 +94,13 @@ class _FakeProfileService extends ProfileService {
 }
 
 Future<void> _pump(
-    WidgetTester tester, {
-      required GatewayInfo? gateway,
-      required CanPort? canPort,
-      required CanConfigService service,
-      ProfileService? profileService,
-    }) {
+  WidgetTester tester, {
+  required GatewayInfo? gateway,
+  required CanPort? canPort,
+  required CanConfigService service,
+  ProfileService? profileService,
+  Listenable? refreshSignal,
+}) {
   tester.view.physicalSize = const Size(800, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -110,6 +115,7 @@ Future<void> _pump(
             service: service,
             profileService: profileService,
             initiallyExpanded: true,
+            refreshSignal: refreshSignal,
           ),
         ),
       ),
@@ -118,53 +124,53 @@ Future<void> _pump(
 }
 
 void main() {
-  testWidgets('asks to connect when there is no active gateway',
-          (tester) async {
-        final service = _FakeCanConfigService((_, _,
-            _) async => _fullConfig);
+  testWidgets('asks to connect when there is no active gateway', (
+    tester,
+  ) async {
+    final service = _FakeCanConfigService((_, _, _) async => _fullConfig);
 
-        await _pump(tester, gateway: null, canPort: null, service: service);
+    await _pump(tester, gateway: null, canPort: null, service: service);
 
-        expect(
-          find.text('Connect to a gateway to see its CAN configuration.'),
-          findsOneWidget,
-        );
-        expect(service.calls, 0);
-      });
+    expect(
+      find.text('Connect to a gateway to see its CAN configuration.'),
+      findsOneWidget,
+    );
+    expect(service.calls, 0);
+  });
 
-  testWidgets('asks to select a CAN port when none is selected',
-          (tester) async {
-        final service = _FakeCanConfigService((_, _,
-            _) async => _fullConfig);
+  testWidgets('asks to select a CAN port when none is selected', (
+    tester,
+  ) async {
+    final service = _FakeCanConfigService((_, _, _) async => _fullConfig);
 
-        await _pump(tester, gateway: _gateway, canPort: null, service: service);
+    await _pump(tester, gateway: _gateway, canPort: null, service: service);
 
-        expect(
-          find.text(
-            'Select a CAN port on the Live Dashboard to see its configuration.',
-          ),
-          findsOneWidget,
-        );
-        expect(service.calls, 0);
-      });
+    expect(
+      find.text(
+        'Select a CAN port on the Live Dashboard to see its configuration.',
+      ),
+      findsOneWidget,
+    );
+    expect(service.calls, 0);
+  });
 
-  testWidgets('shows loading while the configuration is fetched',
-          (tester) async {
-        final completer = Completer<CanReaderConfig>();
-        final service = _FakeCanConfigService((_, _, _) => completer.future);
+  testWidgets('shows loading while the configuration is fetched', (
+    tester,
+  ) async {
+    final completer = Completer<CanReaderConfig>();
+    final service = _FakeCanConfigService((_, _, _) => completer.future);
 
-        await _pump(
-            tester, gateway: _gateway, canPort: _can0, service: service);
-        await tester.pump();
+    await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
+    await tester.pump();
 
-        expect(find.text('Loading CAN configuration...'), findsOneWidget);
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Loading CAN configuration...'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
-        completer.complete(_fullConfig);
-        await tester.pumpAndSettle();
+    completer.complete(_fullConfig);
+    await tester.pumpAndSettle();
 
-        expect(find.text('Loading CAN configuration...'), findsNothing);
-      });
+    expect(find.text('Loading CAN configuration...'), findsNothing);
+  });
 
   testWidgets('shows the values returned by the gateway', (tester) async {
     final service = _FakeCanConfigService((_, _, _) async => _fullConfig);
@@ -185,22 +191,23 @@ void main() {
     expect(find.text('Off'), findsOneWidget);
   });
 
-  testWidgets('shows a dash for values the gateway does not return',
-          (tester) async {
-        final service =
-        _FakeCanConfigService((_, _, _) async => const CanReaderConfig());
+  testWidgets('shows a dash for values the gateway does not return', (
+    tester,
+  ) async {
+    final service = _FakeCanConfigService(
+      (_, _, _) async => const CanReaderConfig(),
+    );
 
-        await _pump(
-            tester, gateway: _gateway, canPort: _can0, service: service);
-        await tester.pumpAndSettle();
+    await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
+    await tester.pumpAndSettle();
 
-        expect(find.text('—'), findsNWidgets(6));
-      });
+    expect(find.text('—'), findsNWidgets(6));
+  });
 
   testWidgets('shows an error message and a retry button', (tester) async {
     final service = _FakeCanConfigService(
-          (_, _, _) async =>
-      throw const NetworkException(NetworkFailureType.timeout),
+      (_, _, _) async =>
+          throw const NetworkException(NetworkFailureType.timeout),
     );
 
     await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
@@ -234,20 +241,20 @@ void main() {
     expect(find.text('Try again'), findsNothing);
   });
 
-  testWidgets('requests the configuration of the selected port',
-          (tester) async {
-        final requests = <String>[];
-        final service = _FakeCanConfigService((host, port, canPort) async {
-          requests.add('$host:$port/$canPort');
-          return _fullConfig;
-        });
+  testWidgets('requests the configuration of the selected port', (
+    tester,
+  ) async {
+    final requests = <String>[];
+    final service = _FakeCanConfigService((host, port, canPort) async {
+      requests.add('$host:$port/$canPort');
+      return _fullConfig;
+    });
 
-        await _pump(
-            tester, gateway: _gateway, canPort: _can0, service: service);
-        await tester.pumpAndSettle();
+    await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
+    await tester.pumpAndSettle();
 
-        expect(requests, ['192.168.0.100:10000/can0']);
-      });
+    expect(requests, ['192.168.0.100:10000/can0']);
+  });
 
   testWidgets('fetches again when the CAN port changes', (tester) async {
     final requests = <String>[];
@@ -300,12 +307,12 @@ void main() {
     Finder profileDropdown() => find.byType(DropdownButtonFormField<String>);
 
     Future<_FakeCanConfigService> openForm(
-        WidgetTester tester, {
-          Future<CanReaderConfig> Function(CanConfigUpdate update)? onUpdate,
-          _FakeProfileService? profileService,
-        }) async {
+      WidgetTester tester, {
+      Future<CanReaderConfig> Function(CanConfigUpdate update)? onUpdate,
+      _FakeProfileService? profileService,
+    }) async {
       final service = _FakeCanConfigService(
-            (_, _, _) async => _fullConfig,
+        (_, _, _) async => _fullConfig,
         onUpdate: onUpdate ?? (_) async => savedConfig,
       );
       await _pump(
@@ -328,20 +335,21 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('offers editing once the configuration is loaded',
-            (tester) async {
-          final service = _FakeCanConfigService((_, _, _) async => _fullConfig);
+    testWidgets('offers editing once the configuration is loaded', (
+      tester,
+    ) async {
+      final service = _FakeCanConfigService((_, _, _) async => _fullConfig);
 
-          await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
-          await tester.pumpAndSettle();
+      await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
+      await tester.pumpAndSettle();
 
-          expect(find.text('Edit configuration'), findsOneWidget);
-        });
+      expect(find.text('Edit configuration'), findsOneWidget);
+    });
 
     testWidgets('does not offer editing when loading failed', (tester) async {
       final service = _FakeCanConfigService(
-            (_, _, _) async =>
-        throw const NetworkException(NetworkFailureType.network),
+        (_, _, _) async =>
+            throw const NetworkException(NetworkFailureType.network),
       );
 
       await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
@@ -350,97 +358,103 @@ void main() {
       expect(find.text('Edit configuration'), findsNothing);
     });
 
-    testWidgets('shows the form when Edit configuration is tapped',
-            (tester) async {
-          await openForm(tester);
+    testWidgets('shows the form when Edit configuration is tapped', (
+      tester,
+    ) async {
+      await openForm(tester);
 
-          expect(find.text('Save CAN settings'), findsOneWidget);
-          expect(find.text('Cancel'), findsOneWidget);
-          expect(find.text('Edit configuration'), findsNothing);
-        });
+      expect(find.text('Save CAN settings'), findsOneWidget);
+      expect(find.text('Cancel'), findsOneWidget);
+      expect(find.text('Edit configuration'), findsNothing);
+    });
 
-    testWidgets('returns to the values without saving on Cancel',
-            (tester) async {
-          final service = await openForm(tester);
+    testWidgets('returns to the values without saving on Cancel', (
+      tester,
+    ) async {
+      final service = await openForm(tester);
 
-          await tester.tap(find.text('Cancel'));
-          await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
 
-          expect(find.text('Edit configuration'), findsOneWidget);
-          expect(find.text('Save CAN settings'), findsNothing);
-          expect(service.updateCalls, 0);
-        });
+      expect(find.text('Edit configuration'), findsOneWidget);
+      expect(find.text('Save CAN settings'), findsNothing);
+      expect(service.updateCalls, 0);
+    });
 
-    testWidgets('sends the change and shows the saved configuration',
-            (tester) async {
-          final service = await openForm(tester);
+    testWidgets('sends the change and shows the saved configuration', (
+      tester,
+    ) async {
+      final service = await openForm(tester);
 
-          await tester.tap(discoverySwitch());
-          await tester.pump();
-          await tester.tap(find.text('Save CAN settings'));
-          await tester.pumpAndSettle();
+      await tester.tap(discoverySwitch());
+      await tester.pump();
+      await tester.tap(find.text('Save CAN settings'));
+      await tester.pumpAndSettle();
 
-          expect(service.sentUpdates, [
-            {'discoveryMode': true},
-          ]);
-          expect(find.text('Configuration saved.'), findsOneWidget);
-          expect(find.text('Edit configuration'), findsOneWidget);
-          expect(find.text('On'), findsNWidgets(3));
-        });
+      expect(service.sentUpdates, [
+        {'discoveryMode': true},
+      ]);
+      expect(find.text('Configuration saved.'), findsOneWidget);
+      expect(find.text('Edit configuration'), findsOneWidget);
+      expect(find.text('On'), findsNWidgets(3));
+    });
 
-    testWidgets('shows success only after the gateway confirms',
-            (tester) async {
-          final completer = Completer<CanReaderConfig>();
-          await openForm(tester, onUpdate: (_) => completer.future);
+    testWidgets('shows success only after the gateway confirms', (
+      tester,
+    ) async {
+      final completer = Completer<CanReaderConfig>();
+      await openForm(tester, onUpdate: (_) => completer.future);
 
-          await tester.tap(discoverySwitch());
-          await tester.pump();
-          await tester.tap(find.text('Save CAN settings'));
-          await tester.pump();
+      await tester.tap(discoverySwitch());
+      await tester.pump();
+      await tester.tap(find.text('Save CAN settings'));
+      await tester.pump();
 
-          expect(find.text('Saving...'), findsOneWidget);
-          expect(find.text('Configuration saved.'), findsNothing);
+      expect(find.text('Saving...'), findsOneWidget);
+      expect(find.text('Configuration saved.'), findsNothing);
 
-          completer.complete(savedConfig);
-          await tester.pumpAndSettle();
+      completer.complete(savedConfig);
+      await tester.pumpAndSettle();
 
-          expect(find.text('Configuration saved.'), findsOneWidget);
-        });
+      expect(find.text('Configuration saved.'), findsOneWidget);
+    });
 
-    testWidgets('shows the side effects reported by the gateway',
-            (tester) async {
-          await openForm(tester);
+    testWidgets('shows the side effects reported by the gateway', (
+      tester,
+    ) async {
+      await openForm(tester);
 
-          await tester.tap(discoverySwitch());
-          await tester.pump();
-          await tester.tap(find.text('Save CAN settings'));
-          await tester.pumpAndSettle();
+      await tester.tap(discoverySwitch());
+      await tester.pump();
+      await tester.tap(find.text('Save CAN settings'));
+      await tester.pumpAndSettle();
 
-          expect(find.text('reader restarted: baud rate changed'), findsOneWidget);
-        });
+      expect(find.text('reader restarted: baud rate changed'), findsOneWidget);
+    });
 
-    testWidgets('keeps the form and shows an error when saving fails',
-            (tester) async {
-          await openForm(
-            tester,
-            onUpdate: (_) async => throw const NetworkException(
-              NetworkFailureType.badStatus,
-              statusCode: 400,
-            ),
-          );
+    testWidgets('keeps the form and shows an error when saving fails', (
+      tester,
+    ) async {
+      await openForm(
+        tester,
+        onUpdate: (_) async => throw const NetworkException(
+          NetworkFailureType.badStatus,
+          statusCode: 400,
+        ),
+      );
 
-          await tester.tap(discoverySwitch());
-          await tester.pump();
-          await tester.tap(find.text('Save CAN settings'));
-          await tester.pumpAndSettle();
+      await tester.tap(discoverySwitch());
+      await tester.pump();
+      await tester.tap(find.text('Save CAN settings'));
+      await tester.pumpAndSettle();
 
-          expect(
-            find.text('The gateway returned an error (status 400).'),
-            findsOneWidget,
-          );
-          expect(find.text('Configuration saved.'), findsNothing);
-          expect(find.text('Save CAN settings'), findsOneWidget);
-        });
+      expect(
+        find.text('The gateway returned an error (status 400).'),
+        findsOneWidget,
+      );
+      expect(find.text('Configuration saved.'), findsNothing);
+      expect(find.text('Save CAN settings'), findsOneWidget);
+    });
 
     testWidgets('closes the form when the CAN port changes', (tester) async {
       final service = await openForm(tester);
@@ -452,22 +466,21 @@ void main() {
       expect(find.text('Edit configuration'), findsOneWidget);
     });
 
-    testWidgets('does not load profiles before editing starts',
-            (tester) async {
-          final profileService = _FakeProfileService();
-          final service = _FakeCanConfigService((_, _, _) async => _fullConfig);
+    testWidgets('does not load profiles before editing starts', (tester) async {
+      final profileService = _FakeProfileService();
+      final service = _FakeCanConfigService((_, _, _) async => _fullConfig);
 
-          await _pump(
-            tester,
-            gateway: _gateway,
-            canPort: _can0,
-            service: service,
-            profileService: profileService,
-          );
-          await tester.pumpAndSettle();
+      await _pump(
+        tester,
+        gateway: _gateway,
+        canPort: _can0,
+        service: service,
+        profileService: profileService,
+      );
+      await tester.pumpAndSettle();
 
-          expect(profileService.calls, 0);
-        });
+      expect(profileService.calls, 0);
+    });
 
     testWidgets('loads the profiles when editing starts', (tester) async {
       final profileService = _FakeProfileService();
@@ -491,22 +504,23 @@ void main() {
       expect(find.text('Configuration saved.'), findsOneWidget);
     });
 
-    testWidgets('shows an error when profiles cannot be loaded',
-            (tester) async {
-          await openForm(
-            tester,
-            profileService: _FakeProfileService(
-                  () async => throw const NetworkException(NetworkFailureType.timeout),
-            ),
-          );
+    testWidgets('shows an error when profiles cannot be loaded', (
+      tester,
+    ) async {
+      await openForm(
+        tester,
+        profileService: _FakeProfileService(
+          () async => throw const NetworkException(NetworkFailureType.timeout),
+        ),
+      );
 
-          expect(
-            find.text('The gateway did not respond in time. Please try again.'),
-            findsOneWidget,
-          );
-          expect(find.text('Reload profiles'), findsOneWidget);
-          expect(profileDropdown(), findsNothing);
-        });
+      expect(
+        find.text('The gateway did not respond in time. Please try again.'),
+        findsOneWidget,
+      );
+      expect(find.text('Reload profiles'), findsOneWidget);
+      expect(profileDropdown(), findsNothing);
+    });
 
     testWidgets('reloads the profiles on request', (tester) async {
       var attempts = 0;
@@ -527,26 +541,27 @@ void main() {
       expect(find.text('Reload profiles'), findsNothing);
     });
 
-    testWidgets('explains when the chosen profile no longer exists',
-            (tester) async {
-          await openForm(
-            tester,
-            onUpdate: (_) async => throw const NetworkException(
-              NetworkFailureType.badStatus,
-              statusCode: 404,
-            ),
-          );
+    testWidgets('explains when the chosen profile no longer exists', (
+      tester,
+    ) async {
+      await openForm(
+        tester,
+        onUpdate: (_) async => throw const NetworkException(
+          NetworkFailureType.badStatus,
+          statusCode: 404,
+        ),
+      );
 
-          await chooseCustomProfile(tester);
-          await tester.tap(find.text('Save CAN settings'));
-          await tester.pumpAndSettle();
+      await chooseCustomProfile(tester);
+      await tester.tap(find.text('Save CAN settings'));
+      await tester.pumpAndSettle();
 
-          expect(
-            find.text('The selected profile does not exist on the gateway.'),
-            findsOneWidget,
-          );
-          expect(find.text('Save CAN settings'), findsOneWidget);
-        });
+      expect(
+        find.text('The selected profile does not exist on the gateway.'),
+        findsOneWidget,
+      );
+      expect(find.text('Save CAN settings'), findsOneWidget);
+    });
   });
 
   group('refreshing', () {
@@ -559,27 +574,35 @@ void main() {
       discoveryMode: false,
     );
 
-    const interval = Duration(seconds: 10);
-
-    testWidgets('refreshes the values after the interval', (tester) async {
+    testWidgets('refreshes the values when the refresh signal fires', (
+      tester,
+    ) async {
+      final signal = _Signal();
       var fetches = 0;
       final service = _FakeCanConfigService((_, _, _) async {
         fetches++;
         return fetches == 1 ? _fullConfig : fasterConfig;
       });
 
-      await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
+      await _pump(
+        tester,
+        gateway: _gateway,
+        canPort: _can0,
+        service: service,
+        refreshSignal: signal,
+      );
       await tester.pumpAndSettle();
       expect(find.text('250 kbit/s'), findsOneWidget);
 
-      await tester.pump(interval);
-      await tester.pump();
+      signal.tick();
+      await tester.pumpAndSettle();
 
       expect(find.text('500 kbit/s'), findsOneWidget);
       expect(find.text('250 kbit/s'), findsNothing);
     });
 
     testWidgets('keeps the values visible while refreshing', (tester) async {
+      final signal = _Signal();
       final completer = Completer<CanReaderConfig>();
       var fetches = 0;
       final service = _FakeCanConfigService((_, _, _) {
@@ -587,10 +610,16 @@ void main() {
         return fetches == 1 ? Future.value(_fullConfig) : completer.future;
       });
 
-      await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
+      await _pump(
+        tester,
+        gateway: _gateway,
+        canPort: _can0,
+        service: service,
+        refreshSignal: signal,
+      );
       await tester.pumpAndSettle();
 
-      await tester.pump(interval);
+      signal.tick();
       await tester.pump();
 
       expect(find.text('Loading CAN configuration...'), findsNothing);
@@ -601,6 +630,7 @@ void main() {
     });
 
     testWidgets('keeps the old values when a refresh fails', (tester) async {
+      final signal = _Signal();
       var fetches = 0;
       final service = _FakeCanConfigService((_, _, _) async {
         fetches++;
@@ -610,17 +640,24 @@ void main() {
         throw const NetworkException(NetworkFailureType.network);
       });
 
-      await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
+      await _pump(
+        tester,
+        gateway: _gateway,
+        canPort: _can0,
+        service: service,
+        refreshSignal: signal,
+      );
       await tester.pumpAndSettle();
 
-      await tester.pump(interval);
-      await tester.pump();
+      signal.tick();
+      await tester.pumpAndSettle();
 
       expect(find.text('250 kbit/s'), findsOneWidget);
       expect(find.text('Try again'), findsNothing);
     });
 
     testWidgets('does not refresh while the form is open', (tester) async {
+      final signal = _Signal();
       final service = _FakeCanConfigService((_, _, _) async => _fullConfig);
 
       await _pump(
@@ -629,63 +666,82 @@ void main() {
         canPort: _can0,
         service: service,
         profileService: _FakeProfileService(),
+        refreshSignal: signal,
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Edit configuration'));
       await tester.pumpAndSettle();
 
-      await tester.pump(interval);
-      await tester.pump(interval);
+      signal.tick();
+      signal.tick();
+      await tester.pumpAndSettle();
 
       expect(service.calls, 1);
     });
 
-    testWidgets('does not refresh while collapsed and refreshes on opening',
-            (tester) async {
-          final service = _FakeCanConfigService((_, _, _) async => _fullConfig);
-
-          await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
-          await tester.pumpAndSettle();
-
-          await tester.tap(find.text('Readers / CAN ports'));
-          await tester.pumpAndSettle();
-          await tester.pump(interval);
-          expect(service.calls, 1);
-
-          await tester.tap(find.text('Readers / CAN ports'));
-          await tester.pumpAndSettle();
-          expect(service.calls, 2);
-        });
-
-    testWidgets('loads the configuration again when Refresh is tapped',
-            (tester) async {
-          var fetches = 0;
-          final service = _FakeCanConfigService((_, _, _) async {
-            fetches++;
-            return fetches == 1 ? _fullConfig : fasterConfig;
-          });
-
-          await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
-          await tester.pumpAndSettle();
-
-          await tester.tap(find.text('Refresh'));
-          await tester.pumpAndSettle();
-
-          expect(service.calls, 2);
-          expect(find.text('500 kbit/s'), findsOneWidget);
-        });
-
-    testWidgets('stops refreshing once it is removed', (tester) async {
+    testWidgets('does not refresh while collapsed and refreshes on opening', (
+      tester,
+    ) async {
+      final signal = _Signal();
       final service = _FakeCanConfigService((_, _, _) async => _fullConfig);
+
+      await _pump(
+        tester,
+        gateway: _gateway,
+        canPort: _can0,
+        service: service,
+        refreshSignal: signal,
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Readers / CAN ports'));
+      await tester.pumpAndSettle();
+      signal.tick();
+      await tester.pump();
+      expect(service.calls, 1);
+
+      await tester.tap(find.text('Readers / CAN ports'));
+      await tester.pumpAndSettle();
+      expect(service.calls, 2);
+    });
+
+    testWidgets('loads the configuration again when Refresh is tapped', (
+      tester,
+    ) async {
+      var fetches = 0;
+      final service = _FakeCanConfigService((_, _, _) async {
+        fetches++;
+        return fetches == 1 ? _fullConfig : fasterConfig;
+      });
 
       await _pump(tester, gateway: _gateway, canPort: _can0, service: service);
       await tester.pumpAndSettle();
 
+      await tester.tap(find.text('Refresh'));
+      await tester.pumpAndSettle();
+
+      expect(service.calls, 2);
+      expect(find.text('500 kbit/s'), findsOneWidget);
+    });
+
+    testWidgets('stops refreshing once it is removed', (tester) async {
+      final signal = _Signal();
+      final service = _FakeCanConfigService((_, _, _) async => _fullConfig);
+
+      await _pump(
+        tester,
+        gateway: _gateway,
+        canPort: _can0,
+        service: service,
+        refreshSignal: signal,
+      );
+      await tester.pumpAndSettle();
+
       await tester.pumpWidget(const SizedBox());
-      await tester.pump(const Duration(seconds: 30));
+      signal.tick();
+      await tester.pump();
 
       expect(service.calls, 1);
     });
   });
-
 }

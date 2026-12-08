@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:mobile_companion_app/features/gateway/state/active_gateway_controller.dart';
 import 'package:mobile_companion_app/features/settings/mock_data.dart';
@@ -10,17 +12,48 @@ import 'package:provider/provider.dart';
 import '../models/gateway_setting_section.dart';
 import '../widgets/settings_section_card.dart';
 
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends StatefulWidget {
   final List<GatewaySettingSection>? sections;
   final CanConfigService? canConfigService;
   final MqttConfigService? mqttConfigService;
+  final Duration? refreshInterval;
 
   const SettingsScreen({
     super.key,
     this.sections,
     this.canConfigService,
     this.mqttConfigService,
+    this.refreshInterval = const Duration(seconds: 10),
   });
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _RefreshTicker extends ChangeNotifier {
+  void tick() => notifyListeners();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  final _ticker = _RefreshTicker();
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+
+    final interval = widget.refreshInterval;
+    if (interval != null) {
+      _timer = Timer.periodic(interval, (_) => _ticker.tick());
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _ticker.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +63,7 @@ class SettingsScreen extends StatelessWidget {
     const String connectionInterface = 'CAN0';
     const String ipAddress = '192.168.0.100';
 
-    final displaySections = sections ?? mockGatewaySections;
+    final displaySections = widget.sections ?? mockGatewaySections;
 
     return ListView(
       children: [
@@ -46,14 +79,16 @@ class SettingsScreen extends StatelessWidget {
           child: CanConfigSection(
             gateway: activeGateway.gateway,
             canPort: activeGateway.port,
-            service: canConfigService,
+            service: widget.canConfigService,
+            refreshSignal: _ticker,
           ),
         ),
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: MqttConfigSection(
             gateway: activeGateway.gateway,
-            service: mqttConfigService,
+            service: widget.mqttConfigService,
+            refreshSignal: _ticker,
           ),
         ),
         ...displaySections.map((section) {

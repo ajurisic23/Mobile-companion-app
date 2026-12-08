@@ -35,6 +35,10 @@ class _FakeService extends MqttConfigService {
   }
 }
 
+class _Signal extends ChangeNotifier {
+  void tick() => notifyListeners();
+}
+
 final _gateway = GatewayInfo(
   name: 'Test gateway',
   host: '192.168.0.100',
@@ -67,10 +71,11 @@ MqttConfig _config({
 }
 
 Future<void> _pump(
-  WidgetTester tester, {
-  required GatewayInfo? gateway,
-  required MqttConfigService service,
-}) {
+    WidgetTester tester, {
+      required GatewayInfo? gateway,
+      required MqttConfigService service,
+      Listenable? refreshSignal,
+    }) {
   tester.view.physicalSize = const Size(800, 3600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -83,6 +88,7 @@ Future<void> _pump(
             gateway: gateway,
             service: service,
             initiallyExpanded: true,
+            refreshSignal: refreshSignal,
           ),
         ),
       ),
@@ -98,19 +104,18 @@ Finder _dialogButton(String label) {
 }
 
 void main() {
-  testWidgets('asks to connect when there is no active gateway', (
-    tester,
-  ) async {
-    final service = _FakeService(() async => _config());
+  testWidgets('asks to connect when there is no active gateway',
+          (tester) async {
+        final service = _FakeService(() async => _config());
 
-    await _pump(tester, gateway: null, service: service);
+        await _pump(tester, gateway: null, service: service);
 
-    expect(
-      find.text('Connect to a gateway to see its MQTT settings.'),
-      findsOneWidget,
-    );
-    expect(service.calls, 0);
-  });
+        expect(
+          find.text('Connect to a gateway to see its MQTT settings.'),
+          findsOneWidget,
+        );
+        expect(service.calls, 0);
+      });
 
   testWidgets('shows loading while the settings are fetched', (tester) async {
     final completer = Completer<MqttConfig>();
@@ -142,42 +147,42 @@ void main() {
     expect(find.text('Set'), findsOneWidget);
   });
 
-  testWidgets('shows an error and fetches again on Try again', (tester) async {
-    var attempts = 0;
-    final service = _FakeService(() async {
-      attempts++;
-      if (attempts == 1) {
-        throw const NetworkException(NetworkFailureType.timeout);
-      }
-      return _config();
-    });
+  testWidgets('shows an error and fetches again on Try again',
+          (tester) async {
+        var attempts = 0;
+        final service = _FakeService(() async {
+          attempts++;
+          if (attempts == 1) {
+            throw const NetworkException(NetworkFailureType.timeout);
+          }
+          return _config();
+        });
 
-    await _pump(tester, gateway: _gateway, service: service);
-    await tester.pumpAndSettle();
+        await _pump(tester, gateway: _gateway, service: service);
+        await tester.pumpAndSettle();
 
-    expect(
-      find.text('The gateway did not respond in time. Please try again.'),
-      findsOneWidget,
-    );
-    expect(find.text('Edit settings'), findsNothing);
+        expect(
+          find.text('The gateway did not respond in time. Please try again.'),
+          findsOneWidget,
+        );
+        expect(find.text('Edit settings'), findsNothing);
 
-    await tester.tap(find.text('Try again'));
-    await tester.pumpAndSettle();
+        await tester.tap(find.text('Try again'));
+        await tester.pumpAndSettle();
 
-    expect(service.calls, 2);
-    expect(find.text('broker.local'), findsOneWidget);
-  });
+        expect(service.calls, 2);
+        expect(find.text('broker.local'), findsOneWidget);
+      });
 
   group('editing', () {
     Future<_FakeService> openForm(
-      WidgetTester tester, {
-      Future<MqttConfig> Function(MqttConfigUpdate update)? onUpdate,
-    }) async {
+        WidgetTester tester, {
+          Future<MqttConfig> Function(MqttConfigUpdate update)? onUpdate,
+        }) async {
       final service = _FakeService(
-        () async => _config(),
-        onUpdate:
-            onUpdate ??
-            (_) async => _config(
+            () async => _config(),
+        onUpdate: onUpdate ??
+                (_) async => _config(
               port: 8883,
               sideEffects: const ['reconnecting to the broker'],
             ),
@@ -199,104 +204,96 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('returns to the values without saving on Cancel', (
-      tester,
-    ) async {
-      final service = await openForm(tester);
+    testWidgets('returns to the values without saving on Cancel',
+            (tester) async {
+          final service = await openForm(tester);
 
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
+          await tester.tap(find.text('Cancel'));
+          await tester.pumpAndSettle();
 
-      expect(find.text('Edit settings'), findsOneWidget);
-      expect(find.text('Save MQTT settings'), findsNothing);
-      expect(service.updates, isEmpty);
-    });
+          expect(find.text('Edit settings'), findsOneWidget);
+          expect(find.text('Save MQTT settings'), findsNothing);
+          expect(service.updates, isEmpty);
+        });
 
-    testWidgets('asks for confirmation before sending anything', (
-      tester,
-    ) async {
-      final service = await openForm(tester);
+    testWidgets('asks for confirmation before sending anything',
+            (tester) async {
+          final service = await openForm(tester);
 
-      await changePortAndSave(tester);
+          await changePortAndSave(tester);
 
-      expect(find.byType(ConfirmationDialog), findsOneWidget);
-      expect(service.updates, isEmpty);
-    });
+          expect(find.byType(ConfirmationDialog), findsOneWidget);
+          expect(service.updates, isEmpty);
+        });
 
-    testWidgets(
-      'sends nothing and keeps the form when the dialog is declined',
-      (tester) async {
-        final service = await openForm(tester);
+    testWidgets('sends nothing and keeps the form when the dialog is declined',
+            (tester) async {
+          final service = await openForm(tester);
 
-        await changePortAndSave(tester);
-        await tester.tap(_dialogButton('Cancel'));
-        await tester.pumpAndSettle();
+          await changePortAndSave(tester);
+          await tester.tap(_dialogButton('Cancel'));
+          await tester.pumpAndSettle();
 
-        expect(service.updates, isEmpty);
-        expect(find.text('Save MQTT settings'), findsOneWidget);
-        expect(find.text('MQTT settings saved.'), findsNothing);
-      },
-    );
+          expect(service.updates, isEmpty);
+          expect(find.text('Save MQTT settings'), findsOneWidget);
+          expect(find.text('MQTT settings saved.'), findsNothing);
+        });
 
-    testWidgets('sends the change and shows the saved settings', (
-      tester,
-    ) async {
-      final service = await openForm(tester);
+    testWidgets('sends the change and shows the saved settings',
+            (tester) async {
+          final service = await openForm(tester);
 
-      await changePortAndSave(tester);
-      await tester.tap(_dialogButton('Save'));
-      await tester.pumpAndSettle();
+          await changePortAndSave(tester);
+          await tester.tap(_dialogButton('Save'));
+          await tester.pumpAndSettle();
 
-      expect(service.updates.single.toJson()['port'], 8883);
-      expect(find.text('MQTT settings saved.'), findsOneWidget);
-      expect(find.text('reconnecting to the broker'), findsOneWidget);
-      expect(find.text('8883'), findsOneWidget);
-      expect(find.text('Edit settings'), findsOneWidget);
-    });
+          expect(service.updates.single.toJson()['port'], 8883);
+          expect(find.text('MQTT settings saved.'), findsOneWidget);
+          expect(find.text('reconnecting to the broker'), findsOneWidget);
+          expect(find.text('8883'), findsOneWidget);
+          expect(find.text('Edit settings'), findsOneWidget);
+        });
 
-    testWidgets('shows success only after the gateway confirms', (
-      tester,
-    ) async {
-      final completer = Completer<MqttConfig>();
-      await openForm(tester, onUpdate: (_) => completer.future);
+    testWidgets('shows success only after the gateway confirms',
+            (tester) async {
+          final completer = Completer<MqttConfig>();
+          await openForm(tester, onUpdate: (_) => completer.future);
 
-      await changePortAndSave(tester);
-      await tester.tap(_dialogButton('Save'));
-      await tester.pump();
+          await changePortAndSave(tester);
+          await tester.tap(_dialogButton('Save'));
+          await tester.pump();
 
-      expect(find.text('Saving...'), findsOneWidget);
-      expect(find.text('MQTT settings saved.'), findsNothing);
+          expect(find.text('Saving...'), findsOneWidget);
+          expect(find.text('MQTT settings saved.'), findsNothing);
 
-      completer.complete(_config(port: 8883));
-      await tester.pumpAndSettle();
+          completer.complete(_config(port: 8883));
+          await tester.pumpAndSettle();
 
-      expect(find.text('MQTT settings saved.'), findsOneWidget);
-    });
+          expect(find.text('MQTT settings saved.'), findsOneWidget);
+        });
 
-    testWidgets(
-      'keeps the form and shows the gateway error when saving fails',
-      (tester) async {
-        await openForm(
-          tester,
-          onUpdate: (_) async => throw const NetworkException(
-            NetworkFailureType.badStatus,
-            statusCode: 400,
-            message: 'invalid broker configuration: port out of range',
-          ),
-        );
+    testWidgets('keeps the form and shows the gateway error when saving fails',
+            (tester) async {
+          await openForm(
+            tester,
+            onUpdate: (_) async => throw const NetworkException(
+              NetworkFailureType.badStatus,
+              statusCode: 400,
+              message: 'invalid broker configuration: port out of range',
+            ),
+          );
 
-        await changePortAndSave(tester);
-        await tester.tap(_dialogButton('Save'));
-        await tester.pumpAndSettle();
+          await changePortAndSave(tester);
+          await tester.tap(_dialogButton('Save'));
+          await tester.pumpAndSettle();
 
-        expect(
-          find.text('The gateway rejected the settings: port out of range'),
-          findsOneWidget,
-        );
-        expect(find.text('MQTT settings saved.'), findsNothing);
-        expect(find.text('Save MQTT settings'), findsOneWidget);
-      },
-    );
+          expect(
+            find.text('The gateway rejected the settings: port out of range'),
+            findsOneWidget,
+          );
+          expect(find.text('MQTT settings saved.'), findsNothing);
+          expect(find.text('Save MQTT settings'), findsOneWidget);
+        });
 
     testWidgets('closes the form when the gateway changes', (tester) async {
       final service = await openForm(tester);
@@ -310,38 +307,91 @@ void main() {
   });
 
   group('refreshing', () {
-    testWidgets('loads the settings again when Refresh is tapped', (
-      tester,
-    ) async {
-      var fetches = 0;
-      final service = _FakeService(() async {
-        fetches++;
-        return fetches == 1 ? _config() : _config(port: 8883);
-      });
+    testWidgets('loads the settings again when Refresh is tapped',
+            (tester) async {
+          var fetches = 0;
+          final service = _FakeService(() async {
+            fetches++;
+            return fetches == 1 ? _config() : _config(port: 8883);
+          });
 
-      await _pump(tester, gateway: _gateway, service: service);
-      await tester.pumpAndSettle();
+          await _pump(tester, gateway: _gateway, service: service);
+          await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Refresh'));
-      await tester.pumpAndSettle();
+          await tester.tap(find.text('Refresh'));
+          await tester.pumpAndSettle();
 
-      expect(service.calls, 2);
-      expect(find.text('8883'), findsOneWidget);
-    });
+          expect(service.calls, 2);
+          expect(find.text('8883'), findsOneWidget);
+        });
 
-    testWidgets('refreshes when the section is opened again', (tester) async {
+    testWidgets('refreshes the values when the refresh signal fires',
+            (tester) async {
+          final signal = _Signal();
+          var fetches = 0;
+          final service = _FakeService(() async {
+            fetches++;
+            return fetches == 1 ? _config() : _config(port: 8883);
+          });
+
+          await _pump(
+            tester,
+            gateway: _gateway,
+            service: service,
+            refreshSignal: signal,
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('1883'), findsOneWidget);
+
+          signal.tick();
+          await tester.pumpAndSettle();
+
+          expect(find.text('8883'), findsOneWidget);
+        });
+
+    testWidgets('does not refresh while the form is open', (tester) async {
+      final signal = _Signal();
       final service = _FakeService(() async => _config());
 
-      await _pump(tester, gateway: _gateway, service: service);
+      await _pump(
+        tester,
+        gateway: _gateway,
+        service: service,
+        refreshSignal: signal,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit settings'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('MQTT Broker'));
+      signal.tick();
+      signal.tick();
       await tester.pumpAndSettle();
+
       expect(service.calls, 1);
-
-      await tester.tap(find.text('MQTT Broker'));
-      await tester.pumpAndSettle();
-      expect(service.calls, 2);
     });
+
+    testWidgets('does not refresh while collapsed and refreshes on opening',
+            (tester) async {
+          final signal = _Signal();
+          final service = _FakeService(() async => _config());
+
+          await _pump(
+            tester,
+            gateway: _gateway,
+            service: service,
+            refreshSignal: signal,
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.text('MQTT Broker'));
+          await tester.pumpAndSettle();
+          signal.tick();
+          await tester.pump();
+          expect(service.calls, 1);
+
+          await tester.tap(find.text('MQTT Broker'));
+          await tester.pumpAndSettle();
+          expect(service.calls, 2);
+        });
   });
 }
