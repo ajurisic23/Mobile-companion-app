@@ -85,6 +85,21 @@ class ApiClient {
     }
   }
 
+  static String? _errorMessage(http.Response response) {
+    try {
+      final json = jsonDecode(response.body);
+      if (json is Map<String, dynamic>) {
+        final error = json['error'];
+        if (error is String && error.trim().isNotEmpty) {
+          return error.trim();
+        }
+      }
+    } on FormatException {
+      return null;
+    }
+    return null;
+  }
+
   /// Executes a request with the configured timeout and accepts only
   /// successful HTTP status codes (2xx).
   ///
@@ -99,6 +114,7 @@ class ApiClient {
         throw NetworkException(
           NetworkFailureType.badStatus,
           statusCode: response.statusCode,
+          message: _errorMessage(response),
         );
       }
 
