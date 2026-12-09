@@ -40,7 +40,7 @@ class _FakeService extends MqttConfigService {
   Future<MqttStatus> fetchStatus({required String host, required int port}) {
     final handler = onStatus;
     if (handler == null) {
-      return Future.value(const MqttStatus(connected: true));
+      return Future.value(_connectedStatus);
     }
     return handler();
   }
@@ -59,6 +59,10 @@ final _otherGateway = GatewayInfo(
   name: 'Other gateway',
   host: '192.168.0.101',
   port: 10000,
+);
+final _connectedStatus = MqttStatus(
+  connected: true,
+  connectedSince: DateTime.utc(2026, 12, 9, 10, 21, 42),
 );
 
 MqttConfig _config({
@@ -427,6 +431,7 @@ void main() {
 
       expect(find.text('Connection'), findsOneWidget);
       expect(find.text('Connected'), findsOneWidget);
+      expect(find.text('Last error'), findsNothing);
     });
 
     testWidgets('shows a disconnected gateway', (tester) async {
@@ -440,6 +445,24 @@ void main() {
 
       expect(find.text('Disconnected'), findsOneWidget);
     });
+
+    testWidgets(
+      'shows Disconnected and the error when the broker is unreachable',
+      (tester) async {
+        final service = _FakeService(
+          () async => _config(),
+          onStatus: () async =>
+              const MqttStatus(connected: true, lastError: 'EOF'),
+        );
+
+        await _pump(tester, gateway: _gateway, service: service);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Disconnected'), findsOneWidget);
+        expect(find.text('Last error'), findsOneWidget);
+        expect(find.text('EOF'), findsOneWidget);
+      },
+    );
 
     testWidgets('shows a dash when the status is unknown', (tester) async {
       final service = _FakeService(
@@ -478,7 +501,10 @@ void main() {
         () async => _config(),
         onStatus: () async {
           statusFetches++;
-          return MqttStatus(connected: statusFetches > 1);
+          if (statusFetches == 1) {
+            return const MqttStatus(connected: true, lastError: 'EOF');
+          }
+          return _connectedStatus;
         },
       );
 
@@ -495,6 +521,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Connected'), findsOneWidget);
+      expect(find.text('Last error'), findsNothing);
     });
   });
 }

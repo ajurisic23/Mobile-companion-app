@@ -195,6 +195,8 @@ class _MqttConfigSectionState extends State<MqttConfigSection> {
           const SizedBox(height: 12),
         ],
         _StatusRow(status: _controller.status),
+        if (_controller.status?.lastError case final error?)
+          _ConfigRow(label: 'Last error', value: error),
         _ConfigRow(label: 'Broker host', value: config.broker),
         _ConfigRow(label: 'Port', value: config.port.toString()),
         _ConfigRow(label: 'Client ID', value: config.clientId),
@@ -262,10 +264,12 @@ class _StatusRow extends StatelessWidget {
 
     final text = switch (status) {
       null => '—',
-      MqttStatus(connected: true) => 'Connected',
+      MqttStatus(isEstablished: true) => 'Connected',
       MqttStatus() => 'Disconnected',
     };
-    final color = status?.connected == true ? scheme.primary : scheme.outline;
+    final color = status?.isEstablished == true
+        ? scheme.primary
+        : scheme.outline;
 
     return Padding(
       padding: const EdgeInsets.only(top: 4, bottom: 12),
