@@ -8,6 +8,7 @@ import 'package:mobile_companion_app/features/settings/models/mqtt_config_update
 import 'package:mobile_companion_app/features/settings/services/mqtt_config_service.dart';
 import 'package:mobile_companion_app/features/settings/state/mqtt_config_controller.dart';
 import 'package:mobile_companion_app/features/settings/widgets/mqtt_config_form.dart';
+import 'package:mobile_companion_app/features/settings/models/mqtt_status.dart';
 
 class MqttConfigSection extends StatefulWidget {
   const MqttConfigSection({
@@ -193,6 +194,7 @@ class _MqttConfigSectionState extends State<MqttConfigSection> {
           ),
           const SizedBox(height: 12),
         ],
+        _StatusRow(status: _controller.status),
         _ConfigRow(label: 'Broker host', value: config.broker),
         _ConfigRow(label: 'Port', value: config.port.toString()),
         _ConfigRow(label: 'Client ID', value: config.clientId),
@@ -243,6 +245,42 @@ class _ConfigRow extends StatelessWidget {
           border: const OutlineInputBorder(),
         ),
         child: Text(value),
+      ),
+    );
+  }
+}
+
+class _StatusRow extends StatelessWidget {
+  const _StatusRow({required this.status});
+
+  final MqttStatus? status;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final status = this.status;
+
+    final text = switch (status) {
+      null => '—',
+      MqttStatus(connected: true) => 'Connected',
+      MqttStatus() => 'Disconnected',
+    };
+    final color = status?.connected == true ? scheme.primary : scheme.outline;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 12),
+      child: InputDecorator(
+        decoration: const InputDecoration(
+          labelText: 'Connection',
+          border: OutlineInputBorder(),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.circle, size: 10, color: color),
+            const SizedBox(width: 8),
+            Text(text),
+          ],
+        ),
       ),
     );
   }
