@@ -9,6 +9,7 @@ import 'package:mobile_companion_app/features/settings/screens/settings_screen.d
 import 'package:mobile_companion_app/features/settings/services/can_config_service.dart';
 import 'package:mobile_companion_app/features/settings/services/mqtt_config_service.dart';
 import 'package:provider/provider.dart';
+import 'package:mobile_companion_app/features/settings/models/mqtt_status.dart';
 
 class _FakeCanConfigService extends CanConfigService {
   int calls = 0;
@@ -44,6 +45,14 @@ class _FakeMqttConfigService extends MqttConfigService {
       retain: false,
       cleanSession: true,
     );
+  }
+
+  @override
+  Future<MqttStatus> fetchStatus({
+    required String host,
+    required int port,
+  }) async {
+    return const MqttStatus(connected: true);
   }
 }
 
