@@ -15,16 +15,6 @@ final List<GatewaySettingSection> mockGatewaySections = [
     ],
   ),
   const GatewaySettingSection(
-    title: 'MQTT Broker',
-    subtitle: 'Broker URL, client ID and authentication',
-    icon: Icons.cloud_outlined,
-    settings: [
-      GatewaySettingItem(label: 'Broker URL', value: 'mqtt.factory.local'),
-      GatewaySettingItem(label: 'Client ID', value: 'Gateway_CAN_01'),
-      GatewaySettingItem(label: 'Keep Alive', value: '60s'),
-    ],
-  ),
-  const GatewaySettingSection(
     title: 'GNSS & Location',
     subtitle: 'GPS update interval and satellite settings',
     icon: Icons.location_on_outlined,
