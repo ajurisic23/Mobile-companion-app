@@ -13,6 +13,8 @@ class CanSignalList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return ListView.separated(
       padding: const EdgeInsets.all(16),
       itemCount: signals.length,
@@ -20,12 +22,25 @@ class CanSignalList extends StatelessWidget {
       itemBuilder: (context, index) {
         final signal = signals[index];
 
-        final hasUnit = signal.unit != null && signal.unit!.trim().isNotEmpty;
+        final hasData = signal.status != SignalStatus.noData;
+
+        final hasUnit =
+            hasData && signal.unit != null && signal.unit!.trim().isNotEmpty;
+
+        final valueColor = signal.status == SignalStatus.live
+            ? theme.colorScheme.onSurface
+            : theme.colorScheme.onSurfaceVariant;
 
         final valueText = Text(
-          hasUnit ? '${signal.value} ${signal.unit}' : signal.value,
-          style: Theme.of(context).textTheme.titleMedium
-              ?.copyWith(fontWeight: FontWeight.bold),
+          !hasData
+              ? '—'
+              : hasUnit
+              ? '${signal.value} ${signal.unit}'
+              : signal.value,
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+            color: valueColor,
+          ),
         );
 
         return Card(
@@ -36,7 +51,23 @@ class CanSignalList extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
-            subtitle: onFavoriteToggle != null ? valueText : null,
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (onFavoriteToggle != null) ...[
+                    valueText,
+                    const SizedBox(height: 4),
+                  ],
+                  SignalStatusIndicator(
+                    status: signal.status,
+                    lastUpdatedAt: signal.lastUpdatedAt,
+                  ),
+                ],
+              ),
+            ),
             trailing: onFavoriteToggle != null
                 ? FavoriteToggleButton(
                     isFavorite: signal.isFavorite,

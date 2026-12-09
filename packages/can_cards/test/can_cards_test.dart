@@ -18,11 +18,7 @@ void main() {
   );
 
   Widget wrap(Widget child) {
-    return MaterialApp(
-      home: Scaffold(
-        body: child,
-      ),
-    );
+    return MaterialApp(home: Scaffold(body: child));
   }
 
   group('CanCardsView', () {
@@ -48,127 +44,110 @@ void main() {
   });
 
   group('CanSignalCard', () {
-    testWidgets('displays signal name, value and unit',
-            (tester) async {
-          await tester.pumpWidget(
-            wrap(const CanSignalCard(signal: engineSpeed)),
-          );
+    testWidgets('displays signal name, value and unit', (tester) async {
+      await tester.pumpWidget(wrap(const CanSignalCard(signal: engineSpeed)));
 
-          expect(find.text('Engine speed'), findsOneWidget);
-          expect(find.text('1244.125'), findsOneWidget);
-          expect(find.text('rpm'), findsOneWidget);
-        });
+      expect(find.text('Engine speed'), findsOneWidget);
+      expect(find.text('1244.125'), findsOneWidget);
+      expect(find.text('rpm'), findsOneWidget);
+    });
 
-    testWidgets('displays signal without a unit',
-            (tester) async {
-          await tester.pumpWidget(
-            wrap(const CanSignalCard(signal: currentGear)),
-          );
+    testWidgets('displays signal without a unit', (tester) async {
+      await tester.pumpWidget(wrap(const CanSignalCard(signal: currentGear)));
 
-          expect(find.text('Current gear'), findsOneWidget);
-          expect(find.text('3'), findsOneWidget);
-          expect(find.byType(Text), findsNWidgets(2));
-        });
+      expect(find.text('Current gear'), findsOneWidget);
+      expect(find.text('3'), findsOneWidget);
 
-    testWidgets('does not display a blank unit',
-            (tester) async {
-          const signal = SignalDisplayData(
-            tag: 'status',
-            name: 'Status',
-            value: '1',
-            unit: '   ',
-          );
+      expect(
+        find.descendant(of: find.byType(Wrap), matching: find.byType(Text)),
+        findsOneWidget,
+      );
+    });
 
-          await tester.pumpWidget(
-            wrap(const CanSignalCard(signal: signal)),
-          );
+    testWidgets('does not display a blank unit', (tester) async {
+      const signal = SignalDisplayData(
+        tag: 'status',
+        name: 'Status',
+        value: '1',
+        unit: '   ',
+      );
 
-          expect(find.text('Status'), findsOneWidget);
-          expect(find.text('1'), findsOneWidget);
-          expect(find.byType(Text), findsNWidgets(2));
-        });
+      await tester.pumpWidget(wrap(const CanSignalCard(signal: signal)));
 
-    testWidgets('handles long values without overflow',
-            (tester) async {
-          const signal = SignalDisplayData(
-            tag: 'fuel_pressure',
-            name: 'Fuel pressure',
-            value: '564.3000000000001',
-            unit: 'kPa',
-          );
+      expect(find.text('Status'), findsOneWidget);
+      expect(find.text('1'), findsOneWidget);
+      expect(find.text('   '), findsNothing);
 
-          await tester.pumpWidget(
-            wrap(
-              const Center(
-                child: SizedBox(
-                  width: 160,
-                  height: 170,
-                  child: CanSignalCard(signal: signal),
-                ),
-              ),
+      expect(
+        find.descendant(of: find.byType(Wrap), matching: find.byType(Text)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('handles long values without overflow', (tester) async {
+      const signal = SignalDisplayData(
+        tag: 'fuel_pressure',
+        name: 'Fuel pressure',
+        value: '564.3000000000001',
+        unit: 'kPa',
+      );
+
+      await tester.pumpWidget(
+        wrap(
+          const Center(
+            child: SizedBox(
+              width: 160,
+              height: 170,
+              child: CanSignalCard(signal: signal),
             ),
-          );
+          ),
+        ),
+      );
 
-          expect(
-            find.text('564.3000000000001'),
-            findsOneWidget,
-          );
+      expect(find.text('564.3000000000001'), findsOneWidget);
 
-          expect(tester.takeException(), isNull);
-        });
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('CanSignalGrid', () {
-    testWidgets('displays multiple CAN signals',
-            (tester) async {
-          await tester.pumpWidget(
-            wrap(
-              const CanSignalGrid(
-                signals: [engineSpeed, currentGear],
-              ),
-            ),
-          );
+    testWidgets('displays multiple CAN signals', (tester) async {
+      await tester.pumpWidget(
+        wrap(const CanSignalGrid(signals: [engineSpeed, currentGear])),
+      );
 
-          expect(find.byType(CanSignalCard), findsNWidgets(2));
-          expect(find.text('Engine speed'), findsOneWidget);
-          expect(find.text('Current gear'), findsOneWidget);
-        });
+      expect(find.byType(CanSignalCard), findsNWidgets(2));
+      expect(find.text('Engine speed'), findsOneWidget);
+      expect(find.text('Current gear'), findsOneWidget);
+    });
 
-    testWidgets('handles an empty signal list',
-            (tester) async {
-          await tester.pumpWidget(
-            wrap(const CanSignalGrid(signals: [])),
-          );
+    testWidgets('handles an empty signal list', (tester) async {
+      await tester.pumpWidget(wrap(const CanSignalGrid(signals: [])));
 
-          expect(find.byType(CanSignalCard), findsNothing);
-          expect(tester.takeException(), isNull);
-        });
+      expect(find.byType(CanSignalCard), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
 
-    testWidgets('updates displayed signal values',
-            (tester) async {
-          await tester.pumpWidget(
-            wrap(
-              const CanSignalGrid(signals: [engineSpeed]),
-            ),
-          );
+    testWidgets('updates displayed signal values', (tester) async {
+      await tester.pumpWidget(
+        wrap(const CanSignalGrid(signals: [engineSpeed])),
+      );
 
-          expect(find.text('1244.125'), findsOneWidget);
+      expect(find.text('1244.125'), findsOneWidget);
 
-          const updatedSignal = SignalDisplayData(
-            tag: 'engine_speed',
-            name: 'Engine speed',
-            value: '1500',
-            unit: 'rpm',
-          );
+      const updatedSignal = SignalDisplayData(
+        tag: 'engine_speed',
+        name: 'Engine speed',
+        value: '1500',
+        unit: 'rpm',
+      );
 
-          await tester.pumpWidget(
-            wrap(
-              const CanSignalGrid(signals: [updatedSignal]),
-            ),
-          );
+      await tester.pumpWidget(
+        wrap(const CanSignalGrid(signals: [updatedSignal])),
+      );
 
-          expect(find.text('1500'), findsOneWidget);
-          expect(find.text('1244.125'), findsNothing);
-        });
+      expect(find.text('1500'), findsOneWidget);
+      expect(find.text('1244.125'), findsNothing);
+    });
   });
 }

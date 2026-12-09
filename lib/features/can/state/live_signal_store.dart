@@ -12,12 +12,14 @@ class LiveSignalEntry {
     this.messageId,
     this.group,
     this.timestamp,
+    this.receivedAt,
   });
 
   final CanSignal signal;
   final int? messageId;
   final String? group;
   final int? timestamp;
+  final DateTime? receivedAt;
 
   String get tag => signal.tag;
   num get value => signal.value;
@@ -27,9 +29,11 @@ class LiveSignalEntry {
 class LiveSignalStore extends ChangeNotifier {
   LiveSignalStore({
     this._parser = const CanMessageParser(),
-  });
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now;
 
   final CanMessageParser _parser;
+  final DateTime Function() _now;
   final Map<String, LiveSignalEntry> _entriesByTag = {};
 
   Map<String, LiveSignalEntry> get entriesByTag =>
@@ -48,17 +52,22 @@ class LiveSignalStore extends ChangeNotifier {
 
   void applyMessages(Iterable<CanMessage> messages) {
     var hasChanges = false;
+    final receivedAt = _now();
 
     for (final message in messages) {
       for (final signal in message.variables) {
-        if (signal.tag.isEmpty) continue;
+        if (signal.tag.isEmpty || !signal.value.isFinite) {
+          continue;
+        }
 
         _entriesByTag[signal.tag] = LiveSignalEntry(
           signal: signal,
           messageId: message.id,
           group: message.group,
           timestamp: message.timestamp,
+          receivedAt: receivedAt,
         );
+
         hasChanges = true;
       }
     }
@@ -80,5 +89,4 @@ class LiveSignalStore extends ChangeNotifier {
     _entriesByTag.clear();
     notifyListeners();
   }
-
 }

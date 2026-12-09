@@ -22,7 +22,7 @@ class CanSignalGrid extends StatelessWidget {
         crossAxisCount: 2,
         crossAxisSpacing: 12,
         mainAxisSpacing: 12,
-        mainAxisExtent: onFavoriteToggle != null ? 220 : 170,
+        mainAxisExtent: onFavoriteToggle != null ? 270 : 220,
       ),
       itemBuilder: (context, index) {
         final signal = signals[index];
