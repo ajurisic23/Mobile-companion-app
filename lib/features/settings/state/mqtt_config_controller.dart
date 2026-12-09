@@ -4,6 +4,7 @@ import 'package:mobile_companion_app/core/network/network_failure_message.dart';
 import 'package:mobile_companion_app/features/gateway/models/gateway_info.dart';
 import 'package:mobile_companion_app/features/settings/models/mqtt_config.dart';
 import 'package:mobile_companion_app/features/settings/models/mqtt_config_update.dart';
+import 'package:mobile_companion_app/features/settings/models/mqtt_status.dart';
 import 'package:mobile_companion_app/features/settings/services/mqtt_config_service.dart';
 
 class MqttConfigController extends ChangeNotifier {
@@ -14,6 +15,7 @@ class MqttConfigController extends ChangeNotifier {
 
   GatewayInfo? _gateway;
   MqttConfig? _config;
+  MqttStatus? _status;
   bool _isLoading = false;
   bool _isSaving = false;
   bool _saveSucceeded = false;
@@ -25,6 +27,7 @@ class MqttConfigController extends ChangeNotifier {
 
   GatewayInfo? get gateway => _gateway;
   MqttConfig? get config => _config;
+  MqttStatus? get status => _status;
   bool get isLoading => _isLoading;
   bool get isSaving => _isSaving;
   bool get saveSucceeded => _saveSucceeded;
@@ -49,6 +52,7 @@ class MqttConfigController extends ChangeNotifier {
     final requestId = ++_requestId;
 
     _config = null;
+    _status = null;
     _loadError = null;
     _isSaving = false;
     _clearSaveResult();
@@ -63,15 +67,18 @@ class MqttConfigController extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final statusRequest = _fetchStatus(gateway);
       final config = await _service.fetchConfig(
         host: gateway.host,
         port: gateway.port,
       );
+      final status = await statusRequest;
 
       if (_isStale(requestId)) {
         return;
       }
       _config = config;
+      _status = status;
     } catch (error) {
       if (_isStale(requestId)) {
         return;
@@ -93,16 +100,19 @@ class MqttConfigController extends ChangeNotifier {
     final requestId = ++_requestId;
 
     try {
+      final statusRequest = _fetchStatus(gateway);
       final config = await _service.fetchConfig(
         host: gateway.host,
         port: gateway.port,
       );
+      final status = await statusRequest;
 
       if (_isStale(requestId)) {
         return;
       }
 
       _config = config;
+      _status = status;
       notifyListeners();
     } catch (_) {
       return;
@@ -160,6 +170,14 @@ class MqttConfigController extends ChangeNotifier {
     _saveError = null;
     _saveSucceeded = false;
     _sideEffects = const [];
+  }
+
+  Future<MqttStatus?> _fetchStatus(GatewayInfo gateway) async {
+    try {
+      return await _service.fetchStatus(host: gateway.host, port: gateway.port);
+    } catch (_) {
+      return null;
+    }
   }
 
   String _saveFailureMessage(Object error) {
