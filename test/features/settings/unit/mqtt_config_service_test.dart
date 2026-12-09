@@ -9,6 +9,7 @@ import 'package:mobile_companion_app/core/network/api_client.dart';
 import 'package:mobile_companion_app/core/network/network_exception.dart';
 import 'package:mobile_companion_app/features/settings/models/mqtt_config_update.dart';
 import 'package:mobile_companion_app/features/settings/services/mqtt_config_service.dart';
+import 'package:mobile_companion_app/features/settings/models/mqtt_status.dart';
 
 MqttConfigService _serviceWith(
   Future<http.Response> Function(http.Request request) handler,
@@ -44,6 +45,10 @@ Future<void> _update(MqttConfigService service) {
     port: 10000,
     update: const MqttConfigUpdate(retain: true),
   );
+}
+
+Future<MqttStatus> _fetchStatus(MqttConfigService service) {
+  return service.fetchStatus(host: '192.168.0.100', port: 10000);
 }
 
 void main() {
@@ -257,6 +262,96 @@ void main() {
 
       await expectLater(
         _update(service),
+        throwsA(_networkFailure(NetworkFailureType.invalidResponse)),
+      );
+    });
+  });
+  group('fetchStatus', () {
+    test('requests the MQTT status', () async {
+      late http.Request captured;
+      final service = _serviceWith((request) async {
+        captured = request;
+        return http.Response('{"connected":true,"reconnectCount":0}', 200);
+      });
+
+      await _fetchStatus(service);
+
+      expect(captured.method, 'GET');
+      expect(
+        captured.url.toString(),
+        'http://192.168.0.100:10000/api/v1/mqtt/status',
+      );
+    });
+
+    test('returns a connected status', () async {
+      final service = _serviceWith(
+        (_) async =>
+            http.Response('{"connected":true,"reconnectCount":2}', 200),
+      );
+
+      final status = await _fetchStatus(service);
+
+      expect(status.connected, isTrue);
+    });
+
+    test('returns a disconnected status', () async {
+      final service = _serviceWith(
+        (_) async => http.Response(
+          '{"connected":false,"reconnectCount":0,"lastError":"refused"}',
+          200,
+        ),
+      );
+
+      final status = await _fetchStatus(service);
+
+      expect(status.connected, isFalse);
+    });
+
+    test('reports a server error as a bad status', () async {
+      final service = _serviceWith(
+        (_) async => http.Response('{"error":"internal failure"}', 500),
+      );
+
+      await expectLater(
+        _fetchStatus(service),
+        throwsA(_networkFailure(NetworkFailureType.badStatus, statusCode: 500)),
+      );
+    });
+
+    test('reports a timeout', () async {
+      final service = _serviceWith((_) async => throw TimeoutException('slow'));
+
+      await expectLater(
+        _fetchStatus(service),
+        throwsA(_networkFailure(NetworkFailureType.timeout)),
+      );
+    });
+
+    test('reports a network error', () async {
+      final service = _serviceWith(
+        (_) async => throw const SocketException('unreachable'),
+      );
+
+      await expectLater(
+        _fetchStatus(service),
+        throwsA(_networkFailure(NetworkFailureType.network)),
+      );
+    });
+
+    test('reports a response that is not an object', () async {
+      final service = _serviceWith((_) async => http.Response('[1,2]', 200));
+
+      await expectLater(
+        _fetchStatus(service),
+        throwsA(_networkFailure(NetworkFailureType.invalidResponse)),
+      );
+    });
+
+    test('reports a response without the connected field', () async {
+      final service = _serviceWith((_) async => http.Response('{}', 200));
+
+      await expectLater(
+        _fetchStatus(service),
         throwsA(_networkFailure(NetworkFailureType.invalidResponse)),
       );
     });
