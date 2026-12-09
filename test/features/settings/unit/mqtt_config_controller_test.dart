@@ -7,6 +7,7 @@ import 'package:mobile_companion_app/features/settings/models/mqtt_config.dart';
 import 'package:mobile_companion_app/features/settings/models/mqtt_config_update.dart';
 import 'package:mobile_companion_app/features/settings/services/mqtt_config_service.dart';
 import 'package:mobile_companion_app/features/settings/state/mqtt_config_controller.dart';
+import 'package:mobile_companion_app/features/settings/models/mqtt_status.dart';
 
 MqttConfig _configWith(String broker) {
   return MqttConfig(
@@ -43,14 +44,18 @@ class _FakeService extends MqttConfigService {
   _FakeService({
     Future<MqttConfig> Function(String host)? onFetch,
     Future<MqttConfig> Function(MqttConfigUpdate update)? onUpdate,
+    Future<MqttStatus> Function()? onStatus,
   }) : _onFetch = onFetch ?? ((_) async => _initial),
-       _onUpdate = onUpdate ?? ((_) async => _updated);
+       _onUpdate = onUpdate ?? ((_) async => _updated),
+       _onStatus = onStatus ?? (() async => const MqttStatus(connected: true));
 
   final Future<MqttConfig> Function(String host) _onFetch;
   final Future<MqttConfig> Function(MqttConfigUpdate update) _onUpdate;
+  final Future<MqttStatus> Function() _onStatus;
 
   int fetchCalls = 0;
   int updateCalls = 0;
+  int statusCalls = 0;
   final List<Map<String, dynamic>> sentUpdates = [];
 
   @override
@@ -68,6 +73,12 @@ class _FakeService extends MqttConfigService {
     updateCalls++;
     sentUpdates.add(update.toJson());
     return _onUpdate(update);
+  }
+
+  @override
+  Future<MqttStatus> fetchStatus({required String host, required int port}) {
+    statusCalls++;
+    return _onStatus();
   }
 }
 
@@ -569,5 +580,81 @@ void main() {
         expect(notifications, 1);
       },
     );
+  });
+  group('status', () {
+    test('loads the status together with the configuration', () async {
+      final service = _FakeService();
+
+      final controller = await _loadedController(service);
+
+      expect(controller.status?.connected, isTrue);
+      expect(service.statusCalls, 1);
+    });
+
+    test('reports a disconnected gateway', () async {
+      final service = _FakeService(
+        onStatus: () async => const MqttStatus(connected: false),
+      );
+
+      final controller = await _loadedController(service);
+
+      expect(controller.status?.connected, isFalse);
+    });
+
+    test('still shows the configuration when the status fails', () async {
+      final service = _FakeService(
+        onStatus: () async =>
+            throw const NetworkException(NetworkFailureType.network),
+      );
+
+      final controller = await _loadedController(service);
+
+      expect(controller.config?.broker, 'broker.local');
+      expect(controller.loadError, isNull);
+      expect(controller.status, isNull);
+    });
+
+    test('clears the status when the gateway is removed', () async {
+      final controller = await _loadedController(_FakeService());
+
+      await controller.setTarget(gateway: null);
+
+      expect(controller.status, isNull);
+    });
+
+    test('updates the status when refreshing', () async {
+      var fetches = 0;
+      final service = _FakeService(
+        onStatus: () async {
+          fetches++;
+          return MqttStatus(connected: fetches > 1);
+        },
+      );
+      final controller = await _loadedController(service);
+      expect(controller.status?.connected, isFalse);
+
+      await controller.refresh();
+
+      expect(controller.status?.connected, isTrue);
+    });
+
+    test('shows an unknown status when a refresh cannot read it', () async {
+      var fetches = 0;
+      final service = _FakeService(
+        onStatus: () async {
+          fetches++;
+          if (fetches == 1) {
+            return const MqttStatus(connected: true);
+          }
+          throw const NetworkException(NetworkFailureType.timeout);
+        },
+      );
+      final controller = await _loadedController(service);
+
+      await controller.refresh();
+
+      expect(controller.status, isNull);
+      expect(controller.config?.broker, 'broker.local');
+    });
   });
 }
