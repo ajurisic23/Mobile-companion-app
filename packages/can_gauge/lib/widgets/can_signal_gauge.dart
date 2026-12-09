@@ -49,10 +49,25 @@ class CanSignalGauge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final range = GaugeRangeResolver.resolve(signal);
-    final value = double.tryParse(signal.value);
-    final formattedValue = _formatValue(signal.value);
-    final hasUnit = signal.unit?.trim().isNotEmpty ?? false;
+
+    final hasData = signal.status != SignalStatus.noData;
+    final isLive = signal.status == SignalStatus.live;
+
+    final valueColor = isLive
+        ? theme.colorScheme.onSurface
+        : theme.colorScheme.onSurfaceVariant;
+
+    final indicatorColor = isLive
+        ? theme.colorScheme.primary
+        : theme.colorScheme.onSurfaceVariant;
+
+    final range = hasData ? GaugeRangeResolver.resolve(signal) : null;
+
+    final value = hasData ? double.tryParse(signal.value) : null;
+
+    final formattedValue = hasData ? _formatValue(signal.value) : '—';
+
+    final hasUnit = hasData && (signal.unit?.trim().isNotEmpty ?? false);
 
     final progress = range != null && value != null && value.isFinite
         ? range.normalize(value)
@@ -92,8 +107,11 @@ class CanSignalGauge extends StatelessWidget {
                 ),
               ),
             ),
+
             const SizedBox(height: 8),
+
             Flexible(
+              flex: 4,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: SizedBox(
@@ -115,7 +133,7 @@ class CanSignalGauge extends StatelessWidget {
                             value: progress,
                             strokeWidth: 8,
                             strokeCap: StrokeCap.round,
-                            color: theme.colorScheme.primary,
+                            color: indicatorColor,
                           ),
                         ),
                       ],
@@ -124,10 +142,10 @@ class CanSignalGauge extends StatelessWidget {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (progress == null) ...[
+                            if (hasData && progress == null) ...[
                               Icon(
                                 Icons.numbers,
-                                color: theme.colorScheme.primary,
+                                color: indicatorColor,
                                 size: 24,
                               ),
                               const SizedBox(height: 8),
@@ -138,13 +156,16 @@ class CanSignalGauge extends StatelessWidget {
                                 formattedValue,
                                 style: theme.textTheme.titleLarge?.copyWith(
                                   fontWeight: FontWeight.bold,
+                                  color: valueColor,
                                 ),
                               ),
                             ),
                             if (hasUnit)
                               Text(
                                 signal.unit!,
-                                style: theme.textTheme.bodySmall,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: valueColor,
+                                ),
                               ),
                           ],
                         ),
@@ -154,22 +175,36 @@ class CanSignalGauge extends StatelessWidget {
                 ),
               ),
             ),
+
             const SizedBox(height: 8),
-            Text(
-              progress != null && range != null
-                  ? '${_formatNumber(range.min)} – '
-                        '${_formatNumber(range.max)}'
-                        '${hasUnit ? ' ${signal.unit}' : ''}'
-                  : _fallbackLabel(),
-              style: theme.textTheme.bodySmall,
-              textAlign: TextAlign.center,
-            ),
+
+            if (hasData)
+              Text(
+                progress != null && range != null
+                    ? '${_formatNumber(range.min)} – '
+                          '${_formatNumber(range.max)}'
+                          '${hasUnit ? ' ${signal.unit}' : ''}'
+                    : _fallbackLabel(),
+                style: theme.textTheme.bodySmall,
+                textAlign: TextAlign.center,
+              ),
+
             if (outsideRange)
               Text(
                 'Outside display range',
                 style: theme.textTheme.bodySmall,
                 textAlign: TextAlign.center,
               ),
+
+            const Spacer(),
+
+            Align(
+              alignment: Alignment.centerLeft,
+              child: SignalStatusIndicator(
+                status: signal.status,
+                lastUpdatedAt: signal.lastUpdatedAt,
+              ),
+            ),
           ],
         ),
       ),

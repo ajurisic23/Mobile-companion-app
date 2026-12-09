@@ -11,7 +11,13 @@ class CanSignalCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    final hasUnit = signal.unit != null && signal.unit!.trim().isNotEmpty;
+    final hasData = signal.status != SignalStatus.noData;
+    final hasUnit =
+        hasData && signal.unit != null && signal.unit!.trim().isNotEmpty;
+
+    final valueColor = signal.status == SignalStatus.live
+        ? theme.colorScheme.onSurface
+        : theme.colorScheme.onSurfaceVariant;
 
     return Card(
       child: Padding(
@@ -41,7 +47,9 @@ class CanSignalCard extends StatelessWidget {
                 ),
               ),
             ),
+
             const SizedBox(height: 8),
+
             Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 6,
@@ -51,16 +59,29 @@ class CanSignalCard extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    signal.value,
+                    hasData ? signal.value : '—',
                     maxLines: 1,
                     style: theme.textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.bold,
+                      color: valueColor,
                     ),
                   ),
                 ),
                 if (hasUnit)
-                  Text(signal.unit!, style: theme.textTheme.bodyMedium),
+                  Text(
+                    signal.unit!,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: valueColor,
+                    ),
+                  ),
               ],
+            ),
+
+            const Spacer(),
+
+            SignalStatusIndicator(
+              status: signal.status,
+              lastUpdatedAt: signal.lastUpdatedAt,
             ),
           ],
         ),
