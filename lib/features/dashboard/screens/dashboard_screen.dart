@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:can_core/can_core.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/widgets/feedback/gateway_indicatorStatus_row.dart'
@@ -27,6 +30,7 @@ class DashboardScreen extends StatefulWidget {
 
   final CanPortsService? canPortsService;
   final GatewayHealthService? gatewayHealthService;
+
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
@@ -35,9 +39,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   late final LiveCanSignalSource _signalSource;
   late final GatewayStatusWebSocketService _statusWsService;
   late final LiveCanController _liveCanController;
+  StreamSubscription<List<SignalDisplayData>>? _signalsSubscription;
 
   bool _isConnecting = false;
   bool _connectionFailed = false;
+  List<SignalDisplayData> _signals = const [];
+
   GatewayInfo? _observedGateway;
   GatewayStatusMessage? _statusMessage;
   bool _isStatusLoading = false;
@@ -51,6 +58,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _signalSource = LiveCanSignalSource(context.read<LiveSignalStore>());
     _liveCanController = context.read<LiveCanController>();
     _statusWsService = GatewayStatusWebSocketService();
+
+    _signalsSubscription = _signalSource.signals.listen((signals) {
+      if (!mounted) return;
+      setState(() {
+        _signals = signals;
+      });
+    });
   }
 
   @override
@@ -75,6 +89,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     if (mounted) {
       setState(() {
+        _signals = const [];
         _isConnecting = false;
         _connectionFailed = false;
       });
@@ -137,9 +152,38 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void dispose() {
     _statusRequestId++;
     _canRequestId++;
+    _signalsSubscription?.cancel();
     _statusWsService.disconnect();
     _liveCanController.disconnect();
     super.dispose();
+  }
+
+  String _formatStaleTimestamp(DateTime? dt) {
+    if (dt == null) return '—';
+    final day = dt.day.toString().padLeft(2, '0');
+    final month = dt.month.toString().padLeft(2, '0');
+    final year = dt.year.toString().padLeft(4, '0');
+    final hour = dt.hour.toString().padLeft(2, '0');
+    final minute = dt.minute.toString().padLeft(2, '0');
+    return 'Last updated: $day.$month.$year $hour:$minute';
+  }
+
+  String? _resolveStaleStatusText() {
+    if (_signals.isEmpty) return null;
+
+    final allStale = _signals.every((s) => s.status == SignalStatus.stale);
+    if (!allStale) return null;
+
+    DateTime? latestUpdatedAt;
+    for (final signal in _signals) {
+      final updatedAt = signal.lastUpdatedAt;
+      if (updatedAt != null &&
+          (latestUpdatedAt == null || updatedAt.isAfter(latestUpdatedAt))) {
+        latestUpdatedAt = updatedAt;
+      }
+    }
+
+    return _formatStaleTimestamp(latestUpdatedAt);
   }
 
   (String statusText, bool? isActive, bool isLoading) _resolveStatusRowProps() {
@@ -178,6 +222,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final selectedPort = activeGateway.port;
 
     final (wsStatusText, wsIsActive, wsIsLoading) = _resolveStatusRowProps();
+    final staleStatusText = _resolveStaleStatusText();
 
     return Center(
       child: ConstrainedBox(
@@ -245,6 +290,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 isActive: wsIsActive,
                 isLoading: wsIsLoading,
               ),
+              if (staleStatusText != null) ...[
+                const SizedBox(height: 8),
+                globalni_status_row.GatewayStatusRow(
+                  host: 'Stale data:',
+                  statusText: staleStatusText,
+                  isActive: false,
+                ),
+              ],
             ],
 
             const SizedBox(height: 20),
