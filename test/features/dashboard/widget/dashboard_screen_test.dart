@@ -10,7 +10,6 @@ import 'package:mobile_companion_app/features/can/state/live_signal_store.dart';
 import 'package:mobile_companion_app/features/gateway/models/can_port.dart';
 import 'package:mobile_companion_app/features/gateway/models/gateway_info.dart';
 import 'package:mobile_companion_app/features/gateway/services/can_ports_service.dart';
-import 'package:mobile_companion_app/features/gateway/services/gateway_health_service.dart';
 import 'package:mobile_companion_app/features/gateway/services/gateway_websocket_service.dart';
 import 'package:mobile_companion_app/features/gateway/state/active_gateway_controller.dart';
 
@@ -40,16 +39,6 @@ class _FakeCanPortsService extends CanPortsService {
   }) async {
     calls.add('$host:$port');
     return [_can0, _can1];
-  }
-}
-
-class _FakeHealthService extends GatewayHealthService {
-  @override
-  Future<GatewayHealthStatus> checkHealth({
-    required String address,
-    required int port,
-  }) async {
-    return GatewayHealthStatus.available;
   }
 }
 
@@ -160,7 +149,6 @@ Widget _wrap(
       home: Scaffold(
         body: DashboardScreen(
           canPortsService: service,
-          gatewayHealthService: _FakeHealthService(),
         ),
       ),
     ),
