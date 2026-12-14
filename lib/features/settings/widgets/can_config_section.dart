@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_companion_app/core/widgets/buttons/secondary_button.dart';
+import 'package:mobile_companion_app/core/widgets/feedback/confirmation_dialog.dart';
 import 'package:mobile_companion_app/core/widgets/feedback/inline_error.dart';
+import 'package:mobile_companion_app/core/widgets/feedback/inline_success.dart';
 import 'package:mobile_companion_app/features/gateway/models/can_port.dart';
 import 'package:mobile_companion_app/features/gateway/models/gateway_info.dart';
 import 'package:mobile_companion_app/features/settings/models/can_config_update.dart';
@@ -8,7 +10,6 @@ import 'package:mobile_companion_app/features/settings/services/can_config_servi
 import 'package:mobile_companion_app/features/settings/services/profile_service.dart';
 import 'package:mobile_companion_app/features/settings/state/can_config_controller.dart';
 import 'package:mobile_companion_app/features/settings/widgets/can_config_form.dart';
-import 'package:mobile_companion_app/core/widgets/feedback/inline_success.dart';
 
 class CanConfigSection extends StatefulWidget {
   const CanConfigSection({
@@ -98,6 +99,17 @@ class _CanConfigSectionState extends State<CanConfigSection> {
   }
 
   Future<void> _save(CanConfigUpdate update) async {
+    final confirmed = await showConfirmationDialog(
+      context,
+      type: DialogType.warning,
+      title: 'Save CAN settings?',
+      description: 'Changing the reader configuration can restart the CAN reader and briefly interrupt the data from this port.',
+      confirmLabel: 'Save',
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+
     final saved = await _controller.save(update);
     if (saved && mounted) {
       setState(() => _editing = false);
