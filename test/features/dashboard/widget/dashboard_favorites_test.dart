@@ -11,8 +11,7 @@ import 'package:mobile_companion_app/features/dashboard/screens/dashboard_previe
 import 'package:mobile_companion_app/features/dashboard/state/favorites_controller.dart';
 import 'package:mobile_companion_app/features/dashboard/initialization/favorites_initializer.dart';
 import 'package:mobile_companion_app/features/dashboard/services/favorites_storage_service.dart';
-
-import '../mocks/fake_shared_preferences_async.dart';
+import '../../../mocks/fake_shared_preferences_async.dart';
 
 class _TestCanSignalSource implements CanSignalSource {
   final _controller = StreamController<List<SignalDisplayData>>();
