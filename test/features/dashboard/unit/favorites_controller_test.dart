@@ -3,7 +3,7 @@ import 'package:mobile_companion_app/features/dashboard/models/favorite_signal_k
 import 'package:mobile_companion_app/features/dashboard/state/favorites_controller.dart';
 import 'package:mobile_companion_app/features/dashboard/services/favorites_storage_service.dart';
 
-import '../mocks/fake_shared_preferences_async.dart';
+import '../../../mocks/fake_shared_preferences_async.dart';
 
 void main() {
   late FavoritesController controller;
