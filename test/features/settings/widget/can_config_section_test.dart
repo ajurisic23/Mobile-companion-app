@@ -123,6 +123,14 @@ Future<void> _pump(
   );
 }
 
+Future<void> _saveAndConfirm(WidgetTester tester) async {
+  await tester.tap(find.text('Save CAN settings'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Save').last);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+}
+
 void main() {
   testWidgets('asks to connect when there is no active gateway', (
     tester,
@@ -381,7 +389,7 @@ void main() {
       expect(service.updateCalls, 0);
     });
 
-    testWidgets('sends the change and shows the saved configuration', (
+    testWidgets('asks for confirmation before sending anything', (
       tester,
     ) async {
       final service = await openForm(tester);
@@ -389,6 +397,39 @@ void main() {
       await tester.tap(discoverySwitch());
       await tester.pump();
       await tester.tap(find.text('Save CAN settings'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Save CAN settings?'), findsOneWidget);
+      expect(find.text('Save'), findsOneWidget);
+      expect(service.updateCalls, 0);
+    });
+
+    testWidgets('sends nothing when the confirmation is cancelled', (
+      tester,
+    ) async {
+      final service = await openForm(tester);
+
+      await tester.tap(discoverySwitch());
+      await tester.pump();
+      await tester.tap(find.text('Save CAN settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel').last);
+      await tester.pumpAndSettle();
+
+      expect(service.updateCalls, 0);
+      expect(find.text('Save CAN settings?'), findsNothing);
+      expect(find.text('Save CAN settings'), findsOneWidget);
+      expect(find.text('Configuration saved.'), findsNothing);
+    });
+
+    testWidgets('sends the change and shows the saved configuration', (
+      tester,
+    ) async {
+      final service = await openForm(tester);
+
+      await tester.tap(discoverySwitch());
+      await tester.pump();
+      await _saveAndConfirm(tester);
       await tester.pumpAndSettle();
 
       expect(service.sentUpdates, [
@@ -407,8 +448,7 @@ void main() {
 
       await tester.tap(discoverySwitch());
       await tester.pump();
-      await tester.tap(find.text('Save CAN settings'));
-      await tester.pump();
+      await _saveAndConfirm(tester);
 
       expect(find.text('Saving...'), findsOneWidget);
       expect(find.text('Configuration saved.'), findsNothing);
@@ -426,7 +466,7 @@ void main() {
 
       await tester.tap(discoverySwitch());
       await tester.pump();
-      await tester.tap(find.text('Save CAN settings'));
+      await _saveAndConfirm(tester);
       await tester.pumpAndSettle();
 
       expect(find.text('reader restarted: baud rate changed'), findsOneWidget);
@@ -445,7 +485,7 @@ void main() {
 
       await tester.tap(discoverySwitch());
       await tester.pump();
-      await tester.tap(find.text('Save CAN settings'));
+      await _saveAndConfirm(tester);
       await tester.pumpAndSettle();
 
       expect(
@@ -495,7 +535,7 @@ void main() {
       final service = await openForm(tester);
 
       await chooseCustomProfile(tester);
-      await tester.tap(find.text('Save CAN settings'));
+      await _saveAndConfirm(tester);
       await tester.pumpAndSettle();
 
       expect(service.sentUpdates, [
@@ -553,7 +593,7 @@ void main() {
       );
 
       await chooseCustomProfile(tester);
-      await tester.tap(find.text('Save CAN settings'));
+      await _saveAndConfirm(tester);
       await tester.pumpAndSettle();
 
       expect(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/widgets/buttons/secondary_button.dart';
@@ -13,12 +15,14 @@ class CanPortSelector extends StatefulWidget {
     required this.selectedPort,
     required this.onSelected,
     this.service,
+    this.refreshInterval = const Duration(seconds: 10),
   });
 
   final GatewayInfo? gateway;
   final CanPort? selectedPort;
   final ValueChanged<CanPort> onSelected;
   final CanPortsService? service;
+  final Duration? refreshInterval;
 
   @override
   State<CanPortSelector> createState() => _CanPortSelectorState();
@@ -27,6 +31,7 @@ class CanPortSelector extends StatefulWidget {
 class _CanPortSelectorState extends State<CanPortSelector> {
   late final CanPortsService _service;
   late final bool _ownsService;
+  Timer? _refreshTimer;
   List<CanPort>? _ports;
   String? _errorMessage;
   bool _isLoading = false;
@@ -38,6 +43,11 @@ class _CanPortSelectorState extends State<CanPortSelector> {
     _ownsService = widget.service == null;
     _service = widget.service ?? CanPortsService();
 
+    final interval = widget.refreshInterval;
+    if (interval != null) {
+      _refreshTimer = Timer.periodic(interval, (_) => _refresh());
+    }
+
     if (widget.gateway != null) {
       _isLoading = true;
       _fetch();
@@ -46,6 +56,7 @@ class _CanPortSelectorState extends State<CanPortSelector> {
 
   @override
   void dispose() {
+    _refreshTimer?.cancel();
     if (_ownsService) {
       _service.close();
     }
@@ -80,7 +91,12 @@ class _CanPortSelectorState extends State<CanPortSelector> {
     _fetch();
   }
 
-  Future<void> _fetch() async {
+  void _refresh() {
+    if (!mounted || _isLoading || widget.gateway == null) return;
+    _fetch(silent: true);
+  }
+
+  Future<void> _fetch({bool silent = false}) async {
     final gateway = widget.gateway;
     if (gateway == null) return;
 
@@ -97,10 +113,14 @@ class _CanPortSelectorState extends State<CanPortSelector> {
     }
 
     if (!mounted || requestId != _requestId) return;
+
+    final keepPrevious = silent && _ports != null && errorMessage != null;
     setState(() {
       _isLoading = false;
-      _ports = ports;
-      _errorMessage = errorMessage;
+      if (!keepPrevious) {
+        _ports = ports;
+        _errorMessage = errorMessage;
+      }
     });
   }
 
@@ -145,9 +165,24 @@ class _CanPortSelectorState extends State<CanPortSelector> {
       );
     }
 
-    final selected = ports.contains(widget.selectedPort)
-        ? widget.selectedPort
-        : null;
+    final chosen = widget.selectedPort;
+    CanPort? current;
+    if (chosen != null) {
+      for (final port in ports) {
+        if (port.name == chosen.name) {
+          current = port;
+          break;
+        }
+      }
+    }
+
+    String? selectionWarning;
+    if (chosen != null && current == null) {
+      selectionWarning =
+          'Selected port ${chosen.label} is no longer available.';
+    } else if (current != null && !current.enabled) {
+      selectionWarning = 'Selected port ${current.label} is disabled.';
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -162,33 +197,38 @@ class _CanPortSelectorState extends State<CanPortSelector> {
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        InputDecorator(
-          decoration: const InputDecoration(
-            border: OutlineInputBorder(),
-            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<CanPort>(
-              isExpanded: true,
-              value: selected,
-              hint: const Text('Select a CAN port'),
-              items: [
-                for (final port in ports)
-                  DropdownMenuItem<CanPort>(
-                    value: port,
-                    enabled: port.enabled,
-                    child: Text(
-                      port.enabled ? port.label : '${port.label} (disabled)',
-                    ),
-                  ),
-              ],
-              onChanged: (port) {
-                if (port != null) widget.onSelected(port);
-              },
+        const SizedBox(height: 4),
+        if (chosen == null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              'Select a CAN port',
+              style: textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
             ),
           ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final port in ports)
+              ChoiceChip(
+                key: ValueKey('can-port-${port.name}'),
+                label: Text(
+                  port.enabled ? port.label : '${port.label} (disabled)',
+                ),
+                selected: port.name == current?.name,
+                onSelected: port.enabled
+                    ? (_) => widget.onSelected(port)
+                    : null,
+              ),
+          ],
         ),
+        if (selectionWarning != null) ...[
+          const SizedBox(height: 8),
+          InlineError(message: selectionWarning),
+        ],
       ],
     );
   }

@@ -63,6 +63,7 @@ Widget _wrap({
   CanPortsService? service,
   CanPort? selectedPort,
   ValueChanged<CanPort>? onSelected,
+  Duration? refreshInterval,
 }) {
   return MaterialApp(
     home: Scaffold(
@@ -71,6 +72,7 @@ Widget _wrap({
         selectedPort: selectedPort,
         onSelected: onSelected ?? (port) {},
         service: service,
+        refreshInterval: refreshInterval,
       ),
     ),
   );
@@ -143,9 +145,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(DropdownButton<CanPort>));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('can1 (CAN2)').last);
+    await tester.tap(find.text('can1 (CAN2)'));
     await tester.pumpAndSettle();
 
     expect(selected, _can1);
@@ -181,11 +181,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(DropdownButton<CanPort>));
-    await tester.pumpAndSettle();
     expect(find.text('can1 (CAN2) (disabled)'), findsOneWidget);
 
-    await tester.tap(find.text('can1 (CAN2) (disabled)'), warnIfMissed: false);
+    await tester.tap(find.text('can1 (CAN2) (disabled)'));
     await tester.pumpAndSettle();
 
     expect(selected, isNull);
@@ -283,6 +281,104 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('updates the ports after the refresh interval', (tester) async {
+    var ports = <CanPort>[_can0];
+    final service = _FakeCanPortsService((host, port) async => ports);
+
+    await tester.pumpWidget(
+      _wrap(
+        gateway: _gateway,
+        service: service,
+        refreshInterval: const Duration(seconds: 10),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1 port'), findsOneWidget);
+
+    ports = [_can0, _can1];
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump();
+
+    expect(find.text('2 ports'), findsOneWidget);
+    expect(find.text('Loading CAN ports...'), findsNothing);
+  });
+
+  testWidgets('shows when the selected port becomes disabled', (tester) async {
+    const disabled = CanPort(name: 'can1', halName: 'CAN2', enabled: false);
+    var ports = <CanPort>[_can0, _can1];
+    final service = _FakeCanPortsService((host, port) async => ports);
+
+    await tester.pumpWidget(
+      _wrap(
+        gateway: _gateway,
+        service: service,
+        selectedPort: _can1,
+        refreshInterval: const Duration(seconds: 10),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Selected port can1 (CAN2) is disabled.'), findsNothing);
+
+    ports = [_can0, disabled];
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump();
+
+    expect(find.text('Selected port can1 (CAN2) is disabled.'), findsOneWidget);
+    expect(find.text('can1 (CAN2) (disabled)'), findsOneWidget);
+  });
+
+  testWidgets('shows when the selected port disappears', (tester) async {
+    var ports = <CanPort>[_can0, _can1];
+    final service = _FakeCanPortsService((host, port) async => ports);
+
+    await tester.pumpWidget(
+      _wrap(
+        gateway: _gateway,
+        service: service,
+        selectedPort: _can1,
+        refreshInterval: const Duration(seconds: 10),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    ports = [_can0];
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump();
+
+    expect(
+      find.text('Selected port can1 (CAN2) is no longer available.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('keeps the last ports when a refresh fails', (tester) async {
+    var attempts = 0;
+    final service = _FakeCanPortsService((host, port) async {
+      attempts++;
+      if (attempts > 1) {
+        throw const CanPortsException(CanPortsFailureType.timeout);
+      }
+      return [_can0, _can1];
+    });
+
+    await tester.pumpWidget(
+      _wrap(
+        gateway: _gateway,
+        service: service,
+        refreshInterval: const Duration(seconds: 10),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump();
+
+    expect(attempts, 2);
+    expect(find.text('2 ports'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
+  });
+
   group('CanPortSelector resource management', () {
     testWidgets('closes its own service when disposed', (tester) async {
       final trackingClient = _TrackingClient();

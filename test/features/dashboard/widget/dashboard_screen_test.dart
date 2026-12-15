@@ -10,7 +10,6 @@ import 'package:mobile_companion_app/features/can/state/live_signal_store.dart';
 import 'package:mobile_companion_app/features/gateway/models/can_port.dart';
 import 'package:mobile_companion_app/features/gateway/models/gateway_info.dart';
 import 'package:mobile_companion_app/features/gateway/services/can_ports_service.dart';
-import 'package:mobile_companion_app/features/gateway/services/gateway_health_service.dart';
 import 'package:mobile_companion_app/features/gateway/services/gateway_websocket_service.dart';
 import 'package:mobile_companion_app/features/gateway/state/active_gateway_controller.dart';
 
@@ -40,16 +39,6 @@ class _FakeCanPortsService extends CanPortsService {
   }) async {
     calls.add('$host:$port');
     return [_can0, _can1];
-  }
-}
-
-class _FakeHealthService extends GatewayHealthService {
-  @override
-  Future<GatewayHealthStatus> checkHealth({
-    required String address,
-    required int port,
-  }) async {
-    return GatewayHealthStatus.available;
   }
 }
 
@@ -157,23 +146,13 @@ Widget _wrap(
       ),
     ],
     child: MaterialApp(
-      home: Scaffold(
-        body: DashboardScreen(
-          canPortsService: service,
-          gatewayHealthService: _FakeHealthService(),
-        ),
-      ),
+      home: Scaffold(body: DashboardScreen(canPortsService: service)),
     ),
   );
 }
 
 Future<void> _selectPort(WidgetTester tester, String portLabel) async {
-  await tester.tap(find.byType(DropdownButton<CanPort>));
-
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 400));
-
-  await tester.tap(find.text(portLabel).last);
+  await tester.tap(find.text(portLabel));
 
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));
@@ -210,18 +189,17 @@ void main() {
     expect(find.text('2 ports'), findsOneWidget);
   });
 
-  testWidgets('shows the address and the status of the active gateway', (
-    tester,
-  ) async {
+  testWidgets('does not show the gateway address and status', (tester) async {
     final controller = ActiveGatewayController()..selectGateway(_gateway);
 
     await tester.pumpWidget(_wrap(controller, _FakeCanPortsService()));
 
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('192.168.0.100'), findsOneWidget);
+    expect(find.text('192.168.0.100'), findsNothing);
 
-    expect(find.text('Active'), findsOneWidget);
+    expect(find.text('Active'), findsNothing);
   });
 
   testWidgets('loads the ports when a gateway becomes active', (tester) async {
@@ -239,7 +217,7 @@ void main() {
 
     expect(find.text('2 ports'), findsOneWidget);
 
-    expect(find.text('Active'), findsOneWidget);
+
   });
 
   testWidgets('selecting a port stores it in the controller', (tester) async {
@@ -279,8 +257,6 @@ void main() {
     expect(service.calls, ['192.168.0.100:10000', '192.168.0.101:8080']);
 
     expect(find.text('Select a CAN port'), findsWidgets);
-
-    expect(find.text('192.168.0.101'), findsOneWidget);
   });
 
   testWidgets('shows port selection state when no port is selected', (

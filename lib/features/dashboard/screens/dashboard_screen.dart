@@ -12,11 +12,9 @@ import '../../can/state/live_signal_store.dart';
 import '../../gateway/models/gateway_info.dart';
 import '../../gateway/models/gateway_websocket_status.dart';
 import '../../gateway/services/can_ports_service.dart';
-import '../../gateway/services/gateway_health_service.dart';
 import '../../gateway/services/gateway_websocket_status_service.dart';
 import '../../gateway/state/active_gateway_controller.dart';
 import '../../gateway/widgets/can_port_selector.dart';
-import '../../gateway/widgets/gateway_status_row.dart';
 import '../services/live_can_signal_source.dart';
 import 'dashboard_preview_screen.dart';
 import '../state/favorites_controller.dart';
@@ -25,11 +23,9 @@ class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
     super.key,
     this.canPortsService,
-    this.gatewayHealthService,
   });
 
   final CanPortsService? canPortsService;
-  final GatewayHealthService? gatewayHealthService;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -279,11 +275,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
             if (gateway != null) ...[
               const SizedBox(height: 12),
-              GatewayStatusRow(
-                gateway: gateway,
-                healthService: widget.gatewayHealthService,
-              ),
-              const SizedBox(height: 8),
               globalni_status_row.GatewayStatusRow(
                 host: 'WebSocket status:',
                 statusText: wsStatusText,
