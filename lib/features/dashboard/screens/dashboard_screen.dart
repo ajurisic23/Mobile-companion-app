@@ -3,8 +3,9 @@ import 'dart:async';
 import 'package:can_core/can_core.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/widgets/feedback/gateway_indicatorStatus_row.dart'
-as globalni_status_row;
+    as globalni_status_row;
 
 import '../generated/can_module_registry.g.dart';
 import '../../can/state/live_can_controller.dart';
@@ -23,9 +24,11 @@ class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
     super.key,
     this.canPortsService,
+    this.statusWebSocketService,
   });
 
   final CanPortsService? canPortsService;
+  final GatewayStatusWebSocketService? statusWebSocketService;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -53,7 +56,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.initState();
     _signalSource = LiveCanSignalSource(context.read<LiveSignalStore>());
     _liveCanController = context.read<LiveCanController>();
-    _statusWsService = GatewayStatusWebSocketService();
+    _statusWsService =
+        widget.statusWebSocketService ?? GatewayStatusWebSocketService();
 
     _signalsSubscription = _signalSource.signals.listen((signals) {
       if (!mounted) return;
@@ -188,7 +192,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
 
     if (_hasStatusError ||
-        _statusWsService.connectionState == GatewayStatusConnectionState.error ||
+        _statusWsService.connectionState ==
+            GatewayStatusConnectionState.error ||
         _statusWsService.connectionState ==
             GatewayStatusConnectionState.disconnected) {
       return ('Disconnected', false, false);

@@ -12,6 +12,8 @@ import 'package:mobile_companion_app/features/gateway/models/gateway_info.dart';
 import 'package:mobile_companion_app/features/gateway/services/can_ports_service.dart';
 import 'package:mobile_companion_app/features/gateway/services/gateway_websocket_service.dart';
 import 'package:mobile_companion_app/features/gateway/state/active_gateway_controller.dart';
+import 'package:mobile_companion_app/features/gateway/models/gateway_websocket_status.dart';
+import 'package:mobile_companion_app/features/gateway/services/gateway_websocket_status_service.dart';
 
 const _gateway = GatewayInfo(
   name: 'Address 1',
@@ -100,6 +102,35 @@ class _FakeWebSocketService extends GatewayWebSocketService {
   }
 }
 
+class _FakeStatusWebSocketService extends GatewayStatusWebSocketService {
+  GatewayStatusConnectionState _fakeState =
+      GatewayStatusConnectionState.disconnected;
+
+  @override
+  GatewayStatusConnectionState get connectionState => _fakeState;
+
+  @override
+  bool get isConnected => _fakeState == GatewayStatusConnectionState.connected;
+
+  @override
+  Future<void> connect({
+    required String host,
+    required int port,
+    required void Function(GatewayStatusMessage status) onStatus,
+    void Function(Object error)? onError,
+    void Function()? onDisconnected,
+  }) async {
+    _fakeState = GatewayStatusConnectionState.connected;
+
+    onStatus(GatewayStatusMessage.fromJson({'type': 'status', 'status': 'ok'}));
+  }
+
+  @override
+  Future<void> disconnect() async {
+    _fakeState = GatewayStatusConnectionState.disconnected;
+  }
+}
+
 const _rawCanMessage = '''
 {
   "type": "parsed",
@@ -146,7 +177,12 @@ Widget _wrap(
       ),
     ],
     child: MaterialApp(
-      home: Scaffold(body: DashboardScreen(canPortsService: service)),
+      home: Scaffold(
+        body: DashboardScreen(
+          canPortsService: service,
+          statusWebSocketService: _FakeStatusWebSocketService(),
+        ),
+      ),
     ),
   );
 }
@@ -189,7 +225,9 @@ void main() {
     expect(find.text('2 ports'), findsOneWidget);
   });
 
-  testWidgets('does not show the gateway address and status', (tester) async {
+  testWidgets('hides gateway address and preserves WebSocket status', (
+    tester,
+  ) async {
     final controller = ActiveGatewayController()..selectGateway(_gateway);
 
     await tester.pumpWidget(_wrap(controller, _FakeCanPortsService()));
@@ -198,8 +236,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('192.168.0.100'), findsNothing);
-
-    expect(find.text('Active'), findsNothing);
+    expect(find.text('WebSocket status:'), findsOneWidget);
+    expect(find.text('Active'), findsOneWidget);
   });
 
   testWidgets('loads the ports when a gateway becomes active', (tester) async {
@@ -216,8 +254,6 @@ void main() {
     expect(service.calls, ['192.168.0.100:10000']);
 
     expect(find.text('2 ports'), findsOneWidget);
-
-
   });
 
   testWidgets('selecting a port stores it in the controller', (tester) async {
