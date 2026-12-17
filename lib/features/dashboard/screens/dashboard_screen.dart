@@ -25,10 +25,12 @@ class DashboardScreen extends StatefulWidget {
     super.key,
     this.canPortsService,
     this.statusWebSocketService,
+    this.now,
   });
 
   final CanPortsService? canPortsService;
   final GatewayStatusWebSocketService? statusWebSocketService;
+  final DateTime Function()? now;
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
@@ -54,7 +56,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void initState() {
     super.initState();
-    _signalSource = LiveCanSignalSource(context.read<LiveSignalStore>());
+    _signalSource = LiveCanSignalSource(
+      context.read<LiveSignalStore>(),
+      now: widget.now,
+    );
     _liveCanController = context.read<LiveCanController>();
     _statusWsService =
         widget.statusWebSocketService ?? GatewayStatusWebSocketService();

@@ -160,6 +160,7 @@ Widget _wrap(
   ActiveGatewayController controller,
   CanPortsService service, {
   _FakeWebSocketService? webSocketService,
+  DateTime Function()? now,
 }) {
   final socketService = webSocketService ?? _FakeWebSocketService();
 
@@ -167,7 +168,9 @@ Widget _wrap(
     providers: [
       ChangeNotifierProvider<ActiveGatewayController>.value(value: controller),
 
-      ChangeNotifierProvider<LiveSignalStore>(create: (_) => LiveSignalStore()),
+      ChangeNotifierProvider<LiveSignalStore>(
+        create: (_) => LiveSignalStore(now: now),
+      ),
 
       ChangeNotifierProvider<LiveCanController>(
         create: (context) => LiveCanController(
@@ -181,6 +184,7 @@ Widget _wrap(
         body: DashboardScreen(
           canPortsService: service,
           statusWebSocketService: _FakeStatusWebSocketService(),
+          now: now,
         ),
       ),
     ),
@@ -209,6 +213,9 @@ void main() {
     expect(find.text('Select a gateway'), findsOneWidget);
 
     expect(find.text('Active'), findsNothing);
+
+    expect(find.text('Stale data:'), findsNothing);
+    expect(find.textContaining('Last updated:'), findsNothing);
   });
 
   testWidgets('shows the ports of the active gateway', (tester) async {
@@ -394,6 +401,9 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
     expect(find.byType(SegmentedButton<String>), findsNothing);
+
+    expect(find.text('Stale data:'), findsNothing);
+    expect(find.textContaining('Last updated:'), findsNothing);
   });
 
   testWidgets('shows an error when the CAN connection fails', (tester) async {
@@ -455,6 +465,12 @@ void main() {
     expect(find.textContaining('1200'), findsOneWidget);
 
     expect(find.byType(SegmentedButton<String>), findsOneWidget);
+
+    expect(find.text('Stale data:'), findsNothing);
+    expect(find.textContaining('Last updated:'), findsNothing);
+
+    expect(find.text('Live'), findsNothing);
+    expect(find.textContaining('Updated:'), findsNothing);
   });
 
   testWidgets('changing the CAN port reconnects and clears old signals', (
@@ -546,4 +562,147 @@ void main() {
 
     expect(find.text('Engine speed'), findsOneWidget);
   });
+  testWidgets(
+    'shows stale warning when all signals become stale and clears it on new data',
+    (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 0.8;
+
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final controller = ActiveGatewayController()..selectGateway(_gateway);
+      final socketService = _FakeWebSocketService();
+
+      var now = DateTime(2026, 12, 17, 10, 30);
+
+      await tester.pumpWidget(
+        _wrap(
+          controller,
+          _FakeCanPortsService(),
+          webSocketService: socketService,
+          now: () => now,
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      await _selectPort(tester, 'can1 (CAN2)');
+
+      socketService.emit(_rawCanMessage);
+
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Stale data:'), findsNothing);
+
+      now = now.add(const Duration(seconds: 6));
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+
+      expect(find.text('Stale data:'), findsOneWidget);
+      expect(find.text('Last updated: 17.12.2026 10:30'), findsOneWidget);
+
+      expect(find.text('WebSocket status:'), findsOneWidget);
+      expect(find.text('Active'), findsOneWidget);
+
+      for (final icon in [Icons.view_list, Icons.speed, Icons.grid_view]) {
+        await tester.tap(find.byIcon(icon));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Stale data:'), findsOneWidget);
+        expect(find.text('Last updated: 17.12.2026 10:30'), findsOneWidget);
+      }
+
+      socketService.emit(_rawCanMessage);
+
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Stale data:'), findsNothing);
+      expect(find.textContaining('Last updated:'), findsNothing);
+      expect(find.text('Active'), findsOneWidget);
+
+      now = now.add(const Duration(seconds: 6));
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+
+      expect(find.text('Stale data:'), findsOneWidget);
+
+      await _selectPort(tester, 'can0 (CAN1)');
+
+      expect(find.text('Stale data:'), findsNothing);
+      expect(find.textContaining('Last updated:'), findsNothing);
+      expect(find.text('Waiting for CAN signals...'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'shows latest update time only when all received signals are stale',
+    (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 0.8;
+
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final controller = ActiveGatewayController()..selectGateway(_gateway);
+      final socketService = _FakeWebSocketService();
+
+      var now = DateTime(2026, 12, 17, 10, 30, 58);
+
+      final secondMessage = _rawCanMessage
+          .replaceAll('Engine speed', 'Coolant temperature')
+          .replaceAll('engine_speed', 'coolant_temperature')
+          .replaceAll('1200', '85')
+          .replaceAll('rpm', 'C');
+
+      await tester.pumpWidget(
+        _wrap(
+          controller,
+          _FakeCanPortsService(),
+          webSocketService: socketService,
+          now: () => now,
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      await _selectPort(tester, 'can1 (CAN2)');
+
+      socketService.emit(_rawCanMessage);
+
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      now = now.add(const Duration(seconds: 3));
+
+      socketService.emit(secondMessage);
+
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Engine speed'), findsOneWidget);
+      expect(find.text('Coolant temperature'), findsOneWidget);
+      expect(find.text('Stale data:'), findsNothing);
+
+      now = now.add(const Duration(seconds: 3));
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+
+      expect(find.text('Stale data:'), findsNothing);
+      expect(find.textContaining('Last updated:'), findsNothing);
+
+      now = now.add(const Duration(seconds: 3));
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+
+      expect(find.text('Stale data:'), findsOneWidget);
+      expect(find.text('Last updated: 17.12.2026 10:31'), findsOneWidget);
+
+      controller.selectGateway(_otherGateway);
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('Stale data:'), findsNothing);
+      expect(find.textContaining('Last updated:'), findsNothing);
+      expect(controller.port, isNull);
+    },
+  );
 }
