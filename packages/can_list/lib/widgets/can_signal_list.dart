@@ -51,23 +51,7 @@ class CanSignalList extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
-            subtitle: Padding(
-              padding: const EdgeInsets.only(top: 4, bottom: 4),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (onFavoriteToggle != null) ...[
-                    valueText,
-                    const SizedBox(height: 4),
-                  ],
-                  SignalStatusIndicator(
-                    status: signal.status,
-                    lastUpdatedAt: signal.lastUpdatedAt,
-                  ),
-                ],
-              ),
-            ),
+            subtitle: onFavoriteToggle != null ? valueText : null,
             trailing: onFavoriteToggle != null
                 ? FavoriteToggleButton(
                     isFavorite: signal.isFavorite,

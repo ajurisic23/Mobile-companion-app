@@ -10,7 +10,7 @@ void main() {
         body: Center(
           child: SizedBox(
             width: 160,
-            height: 300,
+            height: 250,
             child: CanSignalGauge(signal: signal, onFavoriteToggle: () {}),
           ),
         ),
@@ -36,8 +36,8 @@ void main() {
       expect(find.text('Engine speed'), findsOneWidget);
       expect(find.text('1244'), findsOneWidget);
       expect(find.text('rpm'), findsOneWidget);
-      expect(find.text('Stale'), findsOneWidget);
-      expect(find.text('Updated: 10:15:24'), findsOneWidget);
+      expect(find.text('Stale'), findsNothing);
+      expect(find.textContaining('Updated:'), findsNothing);
 
       final theme = Theme.of(tester.element(find.byType(CanSignalGauge)));
 
@@ -78,9 +78,9 @@ void main() {
       await tester.pumpWidget(wrap(signal));
 
       expect(find.text('Engine speed'), findsOneWidget);
-      expect(find.text('No data'), findsOneWidget);
+      expect(find.text('No data'), findsNothing);
       expect(find.text('—'), findsOneWidget);
-      expect(find.text('Updated: —'), findsOneWidget);
+      expect(find.textContaining('Updated:'), findsNothing);
 
       expect(find.text('4000'), findsNothing);
       expect(find.textContaining('rpm'), findsNothing);

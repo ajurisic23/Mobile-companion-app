@@ -77,12 +77,6 @@ class CanSignalCard extends StatelessWidget {
               ],
             ),
 
-            const Spacer(),
-
-            SignalStatusIndicator(
-              status: signal.status,
-              lastUpdatedAt: signal.lastUpdatedAt,
-            ),
           ],
         ),
       ),
