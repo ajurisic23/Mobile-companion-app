@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:mobile_companion_app/features/alerts/models/alert_rule_model.dart';
@@ -9,6 +10,11 @@ class LocalAlertRuleRepository implements AlertRuleRepository{
 
   static const storageKey = "saved_alert_rules";
 
+  static final StreamController<void> _changes =
+  StreamController<void>.broadcast();
+
+  static Stream<void> get changes => _changes.stream;
+
   @override
   Future<void> delete(AlertRule rule) async {
     final sharedPreferences = await SharedPreferences.getInstance();
@@ -17,6 +23,7 @@ class LocalAlertRuleRepository implements AlertRuleRepository{
     rules.removeWhere((item) => item.id == rule.id);
 
     await _write(sharedPreferences, rules);
+    _changes.add(null);
   }
 
   @override
@@ -37,6 +44,7 @@ class LocalAlertRuleRepository implements AlertRuleRepository{
       rules[index] = rule;
     }
     await _write(sharedPreferences, rules);
+    _changes.add(null);
   }
 
   List<AlertRule> _decode(String? raw) {
