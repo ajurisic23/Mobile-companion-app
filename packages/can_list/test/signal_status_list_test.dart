@@ -33,8 +33,8 @@ void main() {
 
       expect(find.text('Engine speed'), findsOneWidget);
       expect(find.text('1244 rpm'), findsOneWidget);
-      expect(find.text('Stale'), findsOneWidget);
-      expect(find.text('Updated: 10:15:24'), findsOneWidget);
+      expect(find.text('Stale'), findsNothing);
+      expect(find.textContaining('Updated:'), findsNothing);
 
       final valueWidget = tester.widget<Text>(find.text('1244 rpm'));
 
@@ -59,9 +59,9 @@ void main() {
       await tester.pumpWidget(wrap(signal));
 
       expect(find.text('Engine speed'), findsOneWidget);
-      expect(find.text('No data'), findsOneWidget);
+      expect(find.text('No data'), findsNothing);
       expect(find.text('—'), findsOneWidget);
-      expect(find.text('Updated: —'), findsOneWidget);
+      expect(find.textContaining('Updated:'), findsNothing);
 
       expect(find.text('0 rpm'), findsNothing);
       expect(find.text('0'), findsNothing);

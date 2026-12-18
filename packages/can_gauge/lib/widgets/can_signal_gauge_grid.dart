@@ -21,7 +21,7 @@ class CanSignalGaugeGrid extends StatelessWidget {
         crossAxisCount: 2,
         crossAxisSpacing: 12,
         mainAxisSpacing: 12,
-        mainAxisExtent: onFavoriteToggle != null ? 300 : 270,
+        mainAxisExtent: onFavoriteToggle != null ? 250 : 220,
       ),
       itemCount: signals.length,
       itemBuilder: (context, index) {
