@@ -195,16 +195,6 @@ class CanSignalGauge extends StatelessWidget {
                 style: theme.textTheme.bodySmall,
                 textAlign: TextAlign.center,
               ),
-
-            const Spacer(),
-
-            Align(
-              alignment: Alignment.centerLeft,
-              child: SignalStatusIndicator(
-                status: signal.status,
-                lastUpdatedAt: signal.lastUpdatedAt,
-              ),
-            ),
           ],
         ),
       ),

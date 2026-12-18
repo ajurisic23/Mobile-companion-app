@@ -30,9 +30,10 @@ class LiveCanController extends ChangeNotifier {
     final currentSession = ++_sessionId;
 
     await _webSocketService.disconnect();
-    _signalStore.clear();
 
     if (_isDisposed || currentSession != _sessionId) return;
+
+    _signalStore.clear();
 
     try {
       await _webSocketService.connect(
@@ -50,8 +51,14 @@ class LiveCanController extends ChangeNotifier {
   }
 
   Future<void> disconnect() async {
-    _sessionId++;
+    if (_isDisposed) return;
+
+    final currentSession = ++_sessionId;
+
     await _webSocketService.disconnect();
+
+    if (_isDisposed || currentSession != _sessionId) return;
+
     _signalStore.clear();
     _safeNotifyListeners();
   }
