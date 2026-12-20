@@ -14,13 +14,4 @@ final List<GatewaySettingSection> mockGatewaySections = [
       GatewaySettingItem(label: 'Port', value: '8883'),
     ],
   ),
-  const GatewaySettingSection(
-    title: 'GNSS & Location',
-    subtitle: 'GPS update interval and satellite settings',
-    icon: Icons.location_on_outlined,
-    settings: [
-      GatewaySettingItem(label: 'Update Interval', value: '5s'),
-      GatewaySettingItem(label: 'High Precision', value: 'Enabled'),
-    ],
-  ),
 ];
