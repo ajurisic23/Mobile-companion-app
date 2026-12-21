@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:mobile_companion_app/core/theme/colors.dart';
 import '../models/alert_rule_model.dart';
 
+enum _RuleAction { edit, delete }
+
 class AlertRuleCard extends StatelessWidget {
   const AlertRuleCard({
     super.key,
@@ -9,12 +11,14 @@ class AlertRuleCard extends StatelessWidget {
     this.unit,
     this.onEdit,
     this.onDelete,
+    this.onEnabledChanged
   });
 
   final AlertRule rule;
   final String? unit;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
+  final ValueChanged<bool>? onEnabledChanged;
 
   String _operatorSymbol(AlertOperator op) {
     return switch (op) {
@@ -60,7 +64,8 @@ class AlertRuleCard extends StatelessWidget {
         : 'instant';
     final hysteresisText =
     rule.hysteresis > 0 ? ' · hyst ${_formatNumber(rule.hysteresis)}' : '';
-    return '$durationText · ${rule.severity.name}$hysteresisText';
+    final disabledText = rule.isEnabled ? '' : 'disabled · ';
+    return '$disabledText$durationText · ${rule.severity.name}$hysteresisText';
   }
 
   @override
@@ -78,47 +83,84 @@ class AlertRuleCard extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-        child: Row(
-          children: [
-            Icon(
-              severityIcon,
-              size: 24,
-              color: severityColor,
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '${rule.signalName} ${_operatorSymbol(rule.operator)} $valueText',
-                    style: textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _formatSubtitle(),
-                    style: textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
+      child: Stack(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 44, 14),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Opacity(
+                    opacity: rule.isEnabled ? 1 : 0.5,
+                    child: Row(
+                      children: [
+                        Icon(
+                          severityIcon,
+                          size: 24,
+                          color: severityColor,
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '${rule.signalName} ${_operatorSymbol(rule.operator)} $valueText',
+                                style: textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                _formatSubtitle(),
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+                ),
+                Switch(
+                  value: rule.isEnabled,
+                  onChanged: onEnabledChanged,
+                ),
+              ],
             ),
-            IconButton(
-              icon: const Icon(Icons.edit_outlined),
-              tooltip: 'Edit rule',
-              onPressed: onEdit,
+          ),
+          Positioned(
+            top: 4,
+            right: 4,
+            child: PopupMenuButton<_RuleAction>(
+              tooltip: 'More actions',
+              icon: const Icon(Icons.more_vert, size: 20),
+              onSelected: (action) => switch (action) {
+                _RuleAction.edit => onEdit?.call(),
+                _RuleAction.delete => onDelete?.call(),
+              },
+              itemBuilder: (context) => const [
+                PopupMenuItem(
+                  value: _RuleAction.edit,
+                  child: ListTile(
+                    leading: Icon(Icons.edit_outlined),
+                    title: Text('Edit'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+                PopupMenuItem(
+                  value: _RuleAction.delete,
+                  child: ListTile(
+                    leading: Icon(Icons.delete_outline),
+                    title: Text('Delete'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              ],
             ),
-            IconButton(
-              icon: const Icon(Icons.delete_outline),
-              tooltip: 'Delete rule',
-              onPressed: onDelete,
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

@@ -118,6 +118,30 @@ class _AlertRulesTabState extends State<AlertRulesTab> {
     await _loadRules();
   }
 
+  Future<void> _setRuleEnabled(AlertRule rule, bool isEnabled) async {
+    final updated = rule.copyWith(isEnabled: isEnabled);
+    _replaceRule(updated);
+
+    try {
+      await widget.repository.save(updated);
+    } catch (_) {
+      if (!mounted) return;
+      _replaceRule(rule);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not update the alert rule.')),
+      );
+    }
+  }
+
+  void _replaceRule(AlertRule rule) {
+    if (!mounted) return;
+    setState(() {
+      _rules = [
+        for (final item in _rules) item.id == rule.id ? rule : item,
+      ];
+    });
+  }
+
   Future<void> _confirmDelete(AlertRule rule) async {
     final confirmed = await showConfirmationDialog(
       context,
@@ -197,6 +221,8 @@ class _AlertRulesTabState extends State<AlertRulesTab> {
                   availableSignals: availableSignals,
                 ),
                 onDelete: () => _confirmDelete(rule),
+                onEnabledChanged: (isEnabled) =>
+                    _setRuleEnabled(rule, isEnabled),
               );
             },
           ),
