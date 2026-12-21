@@ -7,16 +7,33 @@ enum GatewayStatusConnectionState {
   disconnected,
   connecting,
   connected,
+  reconnecting,
   error,
 }
 
 class GatewayStatusWebSocketService {
   static const String statusPath = '/api/v1/ws/status';
+  static const Duration baseReconnectDelay = Duration(seconds: 1);
+  static const Duration maxReconnectDelay = Duration(seconds: 10);
 
   WebSocketChannel? _channel;
   StreamSubscription<dynamic>? _subscription;
+  Timer? _reconnectTimer;
+
   GatewayStatusConnectionState _connectionState =
       GatewayStatusConnectionState.disconnected;
+
+  String? _host;
+  int? _port;
+  void Function(GatewayStatusMessage status)? _onStatus;
+  void Function(Object error)? _onError;
+  void Function()? _onDisconnected;
+  void Function()? _onConnected;
+  void Function(int attempt, Duration nextDelay)? _onReconnecting;
+
+  bool _manualDisconnect = false;
+  int _sessionId = 0;
+  int _reconnectAttempts = 0;
 
   GatewayStatusConnectionState get connectionState => _connectionState;
   bool get isConnected =>
@@ -41,69 +58,116 @@ class GatewayStatusWebSocketService {
     required void Function(GatewayStatusMessage status) onStatus,
     void Function(Object error)? onError,
     void Function()? onDisconnected,
+    void Function()? onConnected,
+    void Function(int attempt, Duration nextDelay)? onReconnecting,
   }) async {
-    await disconnect();
+    _manualDisconnect = false;
+    _cancelReconnectTimer();
 
-    _connectionState = GatewayStatusConnectionState.connecting;
+    _host = host;
+    _port = port;
+    _onStatus = onStatus;
+    _onError = onError;
+    _onDisconnected = onDisconnected;
+    _onConnected = onConnected;
+    _onReconnecting = onReconnecting;
+    _reconnectAttempts = 0;
+
+    final sessionId = ++_sessionId;
+    await _closeCurrentSocket(nextState: GatewayStatusConnectionState.connecting);
+    await _openSocket(sessionId: sessionId);
+  }
+
+  Future<void> _openSocket({required int sessionId}) async {
+    if (_manualDisconnect || sessionId != _sessionId) return;
+
+    final host = _host;
+    final port = _port;
+    if (host == null || port == null) return;
+
+    _connectionState = _reconnectAttempts == 0
+        ? GatewayStatusConnectionState.connecting
+        : GatewayStatusConnectionState.reconnecting;
 
     try {
       final uri = buildUri(host: host, port: port);
-
       final channel = WebSocketChannel.connect(uri);
       _channel = channel;
 
       await channel.ready;
 
-      if (_channel != channel) {
+      if (_manualDisconnect || sessionId != _sessionId || _channel != channel) {
         return;
       }
 
+      _reconnectAttempts = 0;
       _connectionState = GatewayStatusConnectionState.connected;
+      _onConnected?.call();
 
       _subscription = channel.stream.listen(
             (data) {
+          if (_manualDisconnect || sessionId != _sessionId) return;
           final parsed = GatewayStatusMessage.tryFromRawMessage(data.toString());
           if (parsed != null) {
-            onStatus(parsed);
+            _onStatus?.call(parsed);
           }
         },
         onError: (Object error, StackTrace stackTrace) {
-          _cleanup(nextState: GatewayStatusConnectionState.error);
-          onError?.call(error);
+          if (_manualDisconnect || sessionId != _sessionId) return;
+          unawaited(_closeCurrentSocket(nextState: GatewayStatusConnectionState.error));
+          _onError?.call(error);
+          _scheduleReconnect(sessionId: sessionId);
         },
         onDone: () {
-          final stateAfterClose =
-          _connectionState == GatewayStatusConnectionState.connected
-              ? GatewayStatusConnectionState.disconnected
-              : _connectionState;
-          _cleanup(nextState: stateAfterClose);
-          onDisconnected?.call();
+          if (_manualDisconnect || sessionId != _sessionId) return;
+          unawaited(
+            _closeCurrentSocket(nextState: GatewayStatusConnectionState.disconnected),
+          );
+          _onDisconnected?.call();
+          _scheduleReconnect(sessionId: sessionId);
         },
         cancelOnError: true,
       );
     } catch (e) {
-      _cleanup(nextState: GatewayStatusConnectionState.error);
-      onError?.call(e);
+      if (_manualDisconnect || sessionId != _sessionId) return;
+      await _closeCurrentSocket(nextState: GatewayStatusConnectionState.error);
+      _onError?.call(e);
+      _scheduleReconnect(sessionId: sessionId);
     }
   }
 
-  void _cleanup({required GatewayStatusConnectionState nextState}) {
-    _subscription?.cancel();
-    _subscription = null;
+  void _scheduleReconnect({required int sessionId}) {
+    if (_manualDisconnect || sessionId != _sessionId) return;
 
-    final existingChannel = _channel;
-    _channel = null;
+    _cancelReconnectTimer();
+    _reconnectAttempts++;
 
-    if (existingChannel != null) {
-      try {
-        existingChannel.sink.close();
-      } catch (_) {}
-    }
+    final factor = 1 << (_reconnectAttempts - 1).clamp(0, 4);
+    final rawSeconds = baseReconnectDelay.inSeconds * factor;
+    final delay = Duration(
+      seconds: rawSeconds.clamp(
+        baseReconnectDelay.inSeconds,
+        maxReconnectDelay.inSeconds,
+      ),
+    );
 
-    _connectionState = nextState;
+    _connectionState = GatewayStatusConnectionState.reconnecting;
+    _onReconnecting?.call(_reconnectAttempts, delay);
+
+    _reconnectTimer = Timer(delay, () {
+      if (_manualDisconnect || sessionId != _sessionId) return;
+      unawaited(_openSocket(sessionId: sessionId));
+    });
   }
 
-  Future<void> disconnect() async {
+  void _cancelReconnectTimer() {
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+  }
+
+  Future<void> _closeCurrentSocket({
+    required GatewayStatusConnectionState nextState,
+  }) async {
     _subscription?.cancel();
     _subscription = null;
 
@@ -116,6 +180,16 @@ class GatewayStatusWebSocketService {
       } catch (_) {}
     }
 
-    _connectionState = GatewayStatusConnectionState.disconnected;
+    _connectionState = nextState;
+  }
+
+  Future<void> disconnect() async {
+    _manualDisconnect = true;
+    _sessionId++;
+    _reconnectAttempts = 0;
+    _cancelReconnectTimer();
+    await _closeCurrentSocket(
+      nextState: GatewayStatusConnectionState.disconnected,
+    );
   }
 }

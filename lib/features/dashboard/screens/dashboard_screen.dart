@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/widgets/feedback/gateway_indicatorStatus_row.dart'
-    as globalni_status_row;
+as globalni_status_row;
 
 import '../generated/can_module_registry.g.dart';
 import '../../can/state/live_can_controller.dart';
@@ -49,6 +49,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   GatewayInfo? _observedGateway;
   GatewayStatusMessage? _statusMessage;
   bool _isStatusLoading = false;
+  bool _isReconnecting = false;
   bool _hasStatusError = false;
   int _statusRequestId = 0;
   int _canRequestId = 0;
@@ -113,6 +114,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       setState(() {
         _statusMessage = null;
         _isStatusLoading = false;
+        _isReconnecting = false;
         _hasStatusError = false;
       });
       return;
@@ -121,24 +123,41 @@ class _DashboardScreenState extends State<DashboardScreen> {
     setState(() {
       _statusMessage = null;
       _isStatusLoading = true;
+      _isReconnecting = false;
       _hasStatusError = false;
     });
 
     await _statusWsService.connect(
       host: gateway.host,
       port: gateway.port,
+      onConnected: () {
+        if (!mounted || requestId != _statusRequestId) return;
+        setState(() {
+          _isStatusLoading = false;
+          _isReconnecting = false;
+          _hasStatusError = false;
+        });
+      },
+      onReconnecting: (_, __) {
+        if (!mounted || requestId != _statusRequestId) return;
+        setState(() {
+          _isStatusLoading = false;
+          _isReconnecting = true;
+          _hasStatusError = false;
+        });
+      },
       onStatus: (status) {
         if (!mounted || requestId != _statusRequestId) return;
         setState(() {
           _statusMessage = status;
           _isStatusLoading = false;
+          _isReconnecting = false;
           _hasStatusError = false;
         });
       },
       onError: (_) {
         if (!mounted || requestId != _statusRequestId) return;
         setState(() {
-          _statusMessage = null;
           _isStatusLoading = false;
           _hasStatusError = true;
         });
@@ -146,8 +165,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       onDisconnected: () {
         if (!mounted || requestId != _statusRequestId) return;
         setState(() {
-          _statusMessage = null;
           _isStatusLoading = false;
+          _hasStatusError = true;
         });
       },
     );
@@ -196,26 +215,37 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return ('Connecting...', null, true);
     }
 
+    if (_isReconnecting ||
+        _statusWsService.connectionState ==
+            GatewayStatusConnectionState.reconnecting) {
+      return ('Reconnecting...', null, true);
+    }
+
+    final isConnected =
+        _statusWsService.connectionState ==
+            GatewayStatusConnectionState.connected &&
+            !_hasStatusError;
+
+    if (isConnected) {
+      final msg = _statusMessage;
+      if (msg != null) {
+        final raw = msg.status.trim();
+        if (raw.toLowerCase() == 'ok' || raw.toLowerCase() == 'active') {
+          return ('Active', true, false);
+        }
+        if (raw.isNotEmpty) {
+          return (raw, msg.isOk, false);
+        }
+      }
+      return ('Active', true, false);
+    }
+
     if (_hasStatusError ||
         _statusWsService.connectionState ==
             GatewayStatusConnectionState.error ||
         _statusWsService.connectionState ==
             GatewayStatusConnectionState.disconnected) {
       return ('Disconnected', false, false);
-    }
-
-    final msg = _statusMessage;
-    if (msg != null) {
-      final raw = msg.status.trim();
-      final String text;
-      if (raw.toLowerCase() == 'ok' || raw.toLowerCase() == 'active') {
-        text = 'Active';
-      } else if (raw.isEmpty) {
-        text = msg.isOk ? 'Active' : 'Inactive';
-      } else {
-        text = raw;
-      }
-      return (text, msg.isOk, false);
     }
 
     return ('Inactive', false, false);
