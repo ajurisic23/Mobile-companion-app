@@ -119,6 +119,8 @@ class _FakeStatusWebSocketService extends GatewayStatusWebSocketService {
     required void Function(GatewayStatusMessage status) onStatus,
     void Function(Object error)? onError,
     void Function()? onDisconnected,
+    void Function()? onConnected,
+    void Function(int attempt, Duration nextDelay)? onReconnecting,
   }) async {
     _fakeState = GatewayStatusConnectionState.connected;
 
