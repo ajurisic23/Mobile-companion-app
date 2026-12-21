@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:mobile_companion_app/core/theme/colors.dart';
 import '../models/alert_rule_model.dart';
 
+enum _RuleAction { edit, delete }
+
 class AlertRuleCard extends StatelessWidget {
   const AlertRuleCard({
     super.key,
@@ -123,15 +125,30 @@ class AlertRuleCard extends StatelessWidget {
               value: rule.isEnabled,
               onChanged: onEnabledChanged,
             ),
-            IconButton(
-              icon: const Icon(Icons.edit_outlined),
-              tooltip: 'Edit rule',
-              onPressed: onEdit,
-            ),
-            IconButton(
-              icon: const Icon(Icons.delete_outline),
-              tooltip: 'Delete rule',
-              onPressed: onDelete,
+            PopupMenuButton<_RuleAction>(
+              tooltip: 'More actions',
+              onSelected: (action) => switch (action) {
+                _RuleAction.edit => onEdit?.call(),
+                _RuleAction.delete => onDelete?.call(),
+              },
+              itemBuilder: (context) => const [
+                PopupMenuItem(
+                  value: _RuleAction.edit,
+                  child: ListTile(
+                    leading: Icon(Icons.edit_outlined),
+                    title: Text('Edit'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+                PopupMenuItem(
+                  value: _RuleAction.delete,
+                  child: ListTile(
+                    leading: Icon(Icons.delete_outline),
+                    title: Text('Delete'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              ],
             ),
           ],
         ),
