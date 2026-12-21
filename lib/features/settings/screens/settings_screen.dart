@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:mobile_companion_app/features/gateway/state/active_gateway_controller.dart';
 import 'package:mobile_companion_app/features/settings/mock_data.dart';
 import 'package:mobile_companion_app/features/settings/services/can_config_service.dart';
+import 'package:mobile_companion_app/features/settings/services/gnss_config_service.dart';
 import 'package:mobile_companion_app/features/settings/services/mqtt_config_service.dart';
 import 'package:mobile_companion_app/features/settings/widgets/can_config_section.dart';
+import 'package:mobile_companion_app/features/settings/widgets/gnss_config_section.dart';
 import 'package:mobile_companion_app/features/settings/widgets/mqtt_config_section.dart';
 import 'package:provider/provider.dart';
 import 'package:mobile_companion_app/features/notifications/widgets/notification_settings_section.dart';
@@ -17,6 +19,7 @@ class SettingsScreen extends StatefulWidget {
   final List<GatewaySettingSection>? sections;
   final CanConfigService? canConfigService;
   final MqttConfigService? mqttConfigService;
+  final GnssConfigService? gnssConfigService;
   final Duration? refreshInterval;
 
   const SettingsScreen({
@@ -24,6 +27,7 @@ class SettingsScreen extends StatefulWidget {
     this.sections,
     this.canConfigService,
     this.mqttConfigService,
+    this.gnssConfigService,
     this.refreshInterval = const Duration(seconds: 10),
   });
 
@@ -89,6 +93,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: MqttConfigSection(
             gateway: activeGateway.gateway,
             service: widget.mqttConfigService,
+            refreshSignal: _ticker,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: GnssConfigSection(
+            gateway: activeGateway.gateway,
+            service: widget.gnssConfigService,
             refreshSignal: _ticker,
           ),
         ),
