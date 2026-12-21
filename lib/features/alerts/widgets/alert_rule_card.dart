@@ -9,12 +9,14 @@ class AlertRuleCard extends StatelessWidget {
     this.unit,
     this.onEdit,
     this.onDelete,
+    this.onEnabledChanged
   });
 
   final AlertRule rule;
   final String? unit;
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
+  final ValueChanged<bool>? onEnabledChanged;
 
   String _operatorSymbol(AlertOperator op) {
     return switch (op) {
@@ -60,7 +62,8 @@ class AlertRuleCard extends StatelessWidget {
         : 'instant';
     final hysteresisText =
     rule.hysteresis > 0 ? ' · hyst ${_formatNumber(rule.hysteresis)}' : '';
-    return '$durationText · ${rule.severity.name}$hysteresisText';
+    final disabledText = rule.isEnabled ? '' : 'disabled · ';
+    return '$disabledText$durationText · ${rule.severity.name}$hysteresisText';
   }
 
   @override
@@ -82,30 +85,43 @@ class AlertRuleCard extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         child: Row(
           children: [
-            Icon(
-              severityIcon,
-              size: 24,
-              color: severityColor,
-            ),
-            const SizedBox(width: 14),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '${rule.signalName} ${_operatorSymbol(rule.operator)} $valueText',
-                    style: textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _formatSubtitle(),
-                    style: textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
+              child: Opacity(
+                opacity: rule.isEnabled ? 1 : 0.5,
+                child: Row(
+                  children: [
+                    Icon(
+                      severityIcon,
+                      size: 24,
+                      color: severityColor,
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${rule.signalName} ${_operatorSymbol(rule.operator)} $valueText',
+                            style: textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _formatSubtitle(),
+                            style: textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
+            ),
+            Switch(
+              value: rule.isEnabled,
+              onChanged: onEnabledChanged,
             ),
             IconButton(
               icon: const Icon(Icons.edit_outlined),
