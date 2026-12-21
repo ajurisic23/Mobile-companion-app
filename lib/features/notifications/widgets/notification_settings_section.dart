@@ -127,13 +127,25 @@ class _NotificationSettingsSectionState
     final isIOS = Theme.of(context).platform == TargetPlatform.iOS;
 
     final String status;
+    final IconData statusIcon;
+    final Color statusColor;
 
     if (!supported) {
       status = 'Not supported';
+      statusIcon = Icons.info_outline;
+      statusColor = scheme.onSurfaceVariant;
     } else if (_hasPermission == null) {
       status = 'Checking...';
+      statusIcon = Icons.hourglass_empty;
+      statusColor = scheme.onSurfaceVariant;
+    } else if (granted) {
+      status = 'Granted';
+      statusIcon = Icons.check_circle_outline;
+      statusColor = Colors.green.shade700;
     } else {
-      status = granted ? 'Granted' : 'Not granted';
+      status = 'Not granted';
+      statusIcon = Icons.warning_amber_rounded;
+      statusColor = Colors.orange.shade800;
     }
 
     return Card(
@@ -156,26 +168,41 @@ class _NotificationSettingsSectionState
         },
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Notification permission', style: textTheme.bodyMedium),
-                const SizedBox(height: 4),
                 Text(
-                  status,
-                  style: textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: granted ? scheme.primary : scheme.onSurfaceVariant,
+                  'Notification permission',
+                  style: textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
                 const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Icon(statusIcon, size: 20, color: statusColor),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        status,
+                        style: textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: statusColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
                 Text(
                   !supported
                       ? 'Local notifications are not supported on this platform.'
+                      : _hasPermission == null
+                      ? 'Checking notification permissions.'
                       : granted
                       ? 'Local notifications are enabled.'
-                      : 'Manage notification permissions in your device settings. ',
+                      : 'Enable notifications in your device settings to receive local notifications.',
                   style: textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
