@@ -37,8 +37,6 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  static const Duration _reconnectBannerDebounce = Duration(milliseconds: 400);
-
   late final LiveCanSignalSource _signalSource;
   late final GatewayStatusWebSocketService _statusWsService;
   late final LiveCanController _liveCanController;
@@ -50,12 +48,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   GatewayInfo? _observedGateway;
   GatewayStatusMessage? _statusMessage;
-  bool _isStatusLoading = false;
-  bool _isReconnecting = false;
-  bool _showReconnectingBanner = false;
-  bool _hasStatusError = false;
-  Timer? _reconnectDebounceTimer;
-  int _statusRequestId = 0;
   int _canRequestId = 0;
 
   @override
@@ -95,127 +87,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Future<void> _onGatewayChanged(GatewayInfo? gateway) async {
     _canRequestId++;
+    _statusWsService.disconnect();
     await _liveCanController.disconnect();
 
-    if (mounted) {
-      setState(() {
-        _signals = const [];
-        _isConnecting = false;
-        _connectionFailed = false;
-      });
-    }
-
-    await _syncStatusWebSocket(gateway);
-  }
-
-  void _cancelReconnectBanner({bool updateState = false}) {
-    _reconnectDebounceTimer?.cancel();
-    _reconnectDebounceTimer = null;
-    if (!_showReconnectingBanner) return;
-    _showReconnectingBanner = false;
-    if (updateState && mounted) {
-      setState(() {});
-    }
-  }
-
-  void _scheduleReconnectBanner(int requestId, int attempt) {
-    _reconnectDebounceTimer?.cancel();
-
-    // Od 2. pokušaja nadalje prikazujemo odmah, a na 1. pokušaju tek ako
-    // potraje duže od 400 ms da izbjegnemo blicanje kod brzih failova.
-    if (attempt >= 2) {
-      if (!_showReconnectingBanner && mounted) {
-        setState(() {
-          _showReconnectingBanner = true;
-        });
-      }
-      return;
-    }
-
-    _reconnectDebounceTimer = Timer(_reconnectBannerDebounce, () {
-      if (!mounted || requestId != _statusRequestId) return;
-      if (!_isReconnecting) return;
-      setState(() {
-        _showReconnectingBanner = true;
-      });
-    });
-  }
-
-  Future<void> _syncStatusWebSocket(GatewayInfo? gateway) async {
-    final requestId = ++_statusRequestId;
-    _cancelReconnectBanner();
-    await _statusWsService.disconnect();
-
-    if (!mounted || requestId != _statusRequestId) return;
-
-    if (gateway == null) {
-      setState(() {
-        _statusMessage = null;
-        _isStatusLoading = false;
-        _isReconnecting = false;
-        _showReconnectingBanner = false;
-        _hasStatusError = false;
-      });
-      return;
-    }
+    // The gateway may have changed again while we were waiting.
+    if (!mounted || _observedGateway != gateway) return;
 
     setState(() {
+      _signals = const [];
+      _isConnecting = false;
+      _connectionFailed = false;
       _statusMessage = null;
-      _isStatusLoading = true;
-      _isReconnecting = false;
-      _showReconnectingBanner = false;
-      _hasStatusError = false;
     });
 
-    await _statusWsService.connect(
+    if (gateway == null) return;
+
+    _statusWsService.connect(
       host: gateway.host,
       port: gateway.port,
-      onConnected: () {
-        if (!mounted || requestId != _statusRequestId) return;
-        _cancelReconnectBanner();
+      onStateChanged: () {
+        if (!mounted) return;
         setState(() {
-          _isStatusLoading = false;
-          _isReconnecting = false;
-          _hasStatusError = false;
+          _statusMessage = null;
         });
-      },
-      onReconnecting: (attempt, _) {
-        if (!mounted || requestId != _statusRequestId) return;
-        setState(() {
-          _isStatusLoading = false;
-          _isReconnecting = true;
-          _hasStatusError = false;
-        });
-        _scheduleReconnectBanner(requestId, attempt);
       },
       onStatus: (status) {
-        if (!mounted || requestId != _statusRequestId) return;
-        _cancelReconnectBanner();
+        if (!mounted) return;
         setState(() {
           _statusMessage = status;
-          _isStatusLoading = false;
-          _isReconnecting = false;
-          _hasStatusError = false;
-        });
-      },
-      onError: (_) {
-        if (!mounted || requestId != _statusRequestId) return;
-        _cancelReconnectBanner();
-        setState(() {
-          _statusMessage = null;
-          _isStatusLoading = false;
-          _isReconnecting = false;
-          _hasStatusError = true;
-        });
-      },
-      onDisconnected: () {
-        if (!mounted || requestId != _statusRequestId) return;
-        _cancelReconnectBanner();
-        setState(() {
-          _statusMessage = null;
-          _isStatusLoading = false;
-          _isReconnecting = false;
-          _hasStatusError = true;
         });
       },
     );
@@ -223,13 +122,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   void dispose() {
-    _statusRequestId++;
     _canRequestId++;
-    _reconnectDebounceTimer?.cancel();
-    _reconnectDebounceTimer = null;
     _signalsSubscription?.cancel();
-    unawaited(_statusWsService.disconnect());
-    unawaited(_liveCanController.disconnect());
+    _statusWsService.disconnect();
+    _liveCanController.disconnect();
     super.dispose();
   }
 
@@ -262,44 +158,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   (String statusText, bool? isActive, bool isLoading) _resolveStatusRowProps() {
-    if (_isStatusLoading) {
-      return ('Connecting...', null, true);
+    switch (_statusWsService.connectionState) {
+      case GatewayStatusConnectionState.connecting:
+        return ('Connecting...', null, true);
+      case GatewayStatusConnectionState.reconnecting:
+        return ('Reconnecting...', null, true);
+      case GatewayStatusConnectionState.disconnected:
+        return ('Disconnected', false, false);
+      case GatewayStatusConnectionState.connected:
+        final raw = _statusMessage?.status.trim() ?? '';
+        final isActive = const ['', 'ok', 'active'].contains(raw.toLowerCase());
+        return (isActive ? 'Active' : raw, isActive, false);
     }
-
-    final state = _statusWsService.connectionState;
-    final canShowReconnecting =
-        state != GatewayStatusConnectionState.disconnected &&
-            state != GatewayStatusConnectionState.error &&
-            state != GatewayStatusConnectionState.connected;
-
-    if (canShowReconnecting && (_showReconnectingBanner || _isReconnecting && _showReconnectingBanner)) {
-      return ('Reconnecting...', null, true);
-    }
-
-    final isConnected =
-        state == GatewayStatusConnectionState.connected && !_hasStatusError;
-
-    if (isConnected) {
-      final msg = _statusMessage;
-      if (msg != null) {
-        final raw = msg.status.trim();
-        if (raw.toLowerCase() == 'ok' || raw.toLowerCase() == 'active') {
-          return ('Active', true, false);
-        }
-        if (raw.isNotEmpty) {
-          return (raw, msg.isOk, false);
-        }
-      }
-      return ('Active', true, false);
-    }
-
-    if (_hasStatusError ||
-        state == GatewayStatusConnectionState.error ||
-        state == GatewayStatusConnectionState.disconnected) {
-      return ('Disconnected', false, false);
-    }
-
-    return ('Inactive', false, false);
   }
 
   @override

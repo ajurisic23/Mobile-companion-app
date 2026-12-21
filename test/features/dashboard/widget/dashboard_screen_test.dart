@@ -108,11 +108,7 @@ class _FakeStatusWebSocketService extends GatewayStatusWebSocketService {
 
   int disconnectCalls = 0;
 
-  void Function(GatewayStatusMessage status)? _onStatus;
-  void Function(Object error)? _onError;
-  void Function()? _onDisconnected;
-  void Function()? _onConnected;
-  void Function(int attempt, Duration nextDelay)? _onReconnecting;
+  void Function()? _onStateChanged;
 
   @override
   GatewayStatusConnectionState get connectionState => _fakeState;
@@ -121,55 +117,32 @@ class _FakeStatusWebSocketService extends GatewayStatusWebSocketService {
   bool get isConnected => _fakeState == GatewayStatusConnectionState.connected;
 
   @override
-  Future<void> connect({
+  void connect({
     required String host,
     required int port,
     required void Function(GatewayStatusMessage status) onStatus,
-    void Function(Object error)? onError,
-    void Function()? onDisconnected,
-    void Function()? onConnected,
-    void Function(int attempt, Duration nextDelay)? onReconnecting,
-  }) async {
-    _onStatus = onStatus;
-    _onError = onError;
-    _onDisconnected = onDisconnected;
-    _onConnected = onConnected;
-    _onReconnecting = onReconnecting;
-
-    _fakeState = GatewayStatusConnectionState.connected;
-    onConnected?.call();
+    required void Function() onStateChanged,
+  }) {
+    _onStateChanged = onStateChanged;
+    emitConnected();
     onStatus(GatewayStatusMessage.fromJson({'type': 'status', 'status': 'ok'}));
   }
 
   @override
-  Future<void> disconnect() async {
+  void disconnect() {
     disconnectCalls++;
     _fakeState = GatewayStatusConnectionState.disconnected;
   }
 
-  void emitDisconnected() {
-    _fakeState = GatewayStatusConnectionState.disconnected;
-    _onDisconnected?.call();
-  }
+  void emitDisconnected() => _emit(GatewayStatusConnectionState.disconnected);
 
-  void emitReconnecting({
-    int attempt = 1,
-    Duration nextDelay = const Duration(seconds: 1),
-  }) {
-    _fakeState = GatewayStatusConnectionState.reconnecting;
-    _onReconnecting?.call(attempt, nextDelay);
-  }
+  void emitReconnecting() => _emit(GatewayStatusConnectionState.reconnecting);
 
-  void emitConnected() {
-    _fakeState = GatewayStatusConnectionState.connected;
-    _onConnected?.call();
-  }
+  void emitConnected() => _emit(GatewayStatusConnectionState.connected);
 
-  void emitStatus(String status) {
-    _fakeState = GatewayStatusConnectionState.connected;
-    _onStatus?.call(
-      GatewayStatusMessage.fromJson({'type': 'status', 'status': status}),
-    );
+  void _emit(GatewayStatusConnectionState state) {
+    _fakeState = state;
+    _onStateChanged?.call();
   }
 }
 
@@ -772,10 +745,7 @@ void main() {
       await tester.pump();
       expect(find.text('Disconnected'), findsOneWidget);
 
-      statusWs.emitReconnecting(
-        attempt: 1,
-        nextDelay: const Duration(seconds: 1),
-      );
+      statusWs.emitReconnecting();
       await tester.pump();
       expect(find.text('Reconnecting...'), findsOneWidget);
 
@@ -800,10 +770,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      statusWs.emitReconnecting(
-        attempt: 2,
-        nextDelay: const Duration(seconds: 2),
-      );
+      statusWs.emitReconnecting();
       await tester.pump();
       expect(find.text('Reconnecting...'), findsOneWidget);
 
