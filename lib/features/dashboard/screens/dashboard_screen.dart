@@ -158,14 +158,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
       onError: (_) {
         if (!mounted || requestId != _statusRequestId) return;
         setState(() {
+          _statusMessage = null;
           _isStatusLoading = false;
+          _isReconnecting = false;
           _hasStatusError = true;
         });
       },
       onDisconnected: () {
         if (!mounted || requestId != _statusRequestId) return;
         setState(() {
+          _statusMessage = null;
           _isStatusLoading = false;
+          _isReconnecting = false;
           _hasStatusError = true;
         });
       },
@@ -177,8 +181,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _statusRequestId++;
     _canRequestId++;
     _signalsSubscription?.cancel();
-    _statusWsService.disconnect();
-    _liveCanController.disconnect();
+    unawaited(_statusWsService.disconnect());
+    unawaited(_liveCanController.disconnect());
     super.dispose();
   }
 
@@ -215,9 +219,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return ('Connecting...', null, true);
     }
 
-    if (_isReconnecting ||
-        _statusWsService.connectionState ==
-            GatewayStatusConnectionState.reconnecting) {
+    if (_statusWsService.connectionState ==
+        GatewayStatusConnectionState.reconnecting ||
+        (_isReconnecting &&
+            _statusWsService.connectionState !=
+                GatewayStatusConnectionState.disconnected &&
+            _statusWsService.connectionState !=
+                GatewayStatusConnectionState.error)) {
       return ('Reconnecting...', null, true);
     }
 
