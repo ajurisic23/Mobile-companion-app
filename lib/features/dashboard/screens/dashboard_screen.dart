@@ -37,6 +37,8 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
+  static const Duration _reconnectBannerDebounce = Duration(milliseconds: 400);
+
   late final LiveCanSignalSource _signalSource;
   late final GatewayStatusWebSocketService _statusWsService;
   late final LiveCanController _liveCanController;
@@ -50,7 +52,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   GatewayStatusMessage? _statusMessage;
   bool _isStatusLoading = false;
   bool _isReconnecting = false;
+  bool _showReconnectingBanner = false;
   bool _hasStatusError = false;
+  Timer? _reconnectDebounceTimer;
   int _statusRequestId = 0;
   int _canRequestId = 0;
 
@@ -104,8 +108,42 @@ class _DashboardScreenState extends State<DashboardScreen> {
     await _syncStatusWebSocket(gateway);
   }
 
+  void _cancelReconnectBanner({bool updateState = false}) {
+    _reconnectDebounceTimer?.cancel();
+    _reconnectDebounceTimer = null;
+    if (!_showReconnectingBanner) return;
+    _showReconnectingBanner = false;
+    if (updateState && mounted) {
+      setState(() {});
+    }
+  }
+
+  void _scheduleReconnectBanner(int requestId, int attempt) {
+    _reconnectDebounceTimer?.cancel();
+
+    // Od 2. pokušaja nadalje prikazujemo odmah, a na 1. pokušaju tek ako
+    // potraje duže od 400 ms da izbjegnemo blicanje kod brzih failova.
+    if (attempt >= 2) {
+      if (!_showReconnectingBanner && mounted) {
+        setState(() {
+          _showReconnectingBanner = true;
+        });
+      }
+      return;
+    }
+
+    _reconnectDebounceTimer = Timer(_reconnectBannerDebounce, () {
+      if (!mounted || requestId != _statusRequestId) return;
+      if (!_isReconnecting) return;
+      setState(() {
+        _showReconnectingBanner = true;
+      });
+    });
+  }
+
   Future<void> _syncStatusWebSocket(GatewayInfo? gateway) async {
     final requestId = ++_statusRequestId;
+    _cancelReconnectBanner();
     await _statusWsService.disconnect();
 
     if (!mounted || requestId != _statusRequestId) return;
@@ -115,6 +153,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _statusMessage = null;
         _isStatusLoading = false;
         _isReconnecting = false;
+        _showReconnectingBanner = false;
         _hasStatusError = false;
       });
       return;
@@ -124,6 +163,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _statusMessage = null;
       _isStatusLoading = true;
       _isReconnecting = false;
+      _showReconnectingBanner = false;
       _hasStatusError = false;
     });
 
@@ -132,22 +172,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
       port: gateway.port,
       onConnected: () {
         if (!mounted || requestId != _statusRequestId) return;
+        _cancelReconnectBanner();
         setState(() {
           _isStatusLoading = false;
           _isReconnecting = false;
           _hasStatusError = false;
         });
       },
-      onReconnecting: (_, __) {
+      onReconnecting: (attempt, _) {
         if (!mounted || requestId != _statusRequestId) return;
         setState(() {
           _isStatusLoading = false;
           _isReconnecting = true;
           _hasStatusError = false;
         });
+        _scheduleReconnectBanner(requestId, attempt);
       },
       onStatus: (status) {
         if (!mounted || requestId != _statusRequestId) return;
+        _cancelReconnectBanner();
         setState(() {
           _statusMessage = status;
           _isStatusLoading = false;
@@ -157,6 +200,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       },
       onError: (_) {
         if (!mounted || requestId != _statusRequestId) return;
+        _cancelReconnectBanner();
         setState(() {
           _statusMessage = null;
           _isStatusLoading = false;
@@ -166,6 +210,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       },
       onDisconnected: () {
         if (!mounted || requestId != _statusRequestId) return;
+        _cancelReconnectBanner();
         setState(() {
           _statusMessage = null;
           _isStatusLoading = false;
@@ -180,6 +225,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void dispose() {
     _statusRequestId++;
     _canRequestId++;
+    _reconnectDebounceTimer?.cancel();
+    _reconnectDebounceTimer = null;
     _signalsSubscription?.cancel();
     unawaited(_statusWsService.disconnect());
     unawaited(_liveCanController.disconnect());
@@ -219,20 +266,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return ('Connecting...', null, true);
     }
 
-    if (_statusWsService.connectionState ==
-        GatewayStatusConnectionState.reconnecting ||
-        (_isReconnecting &&
-            _statusWsService.connectionState !=
-                GatewayStatusConnectionState.disconnected &&
-            _statusWsService.connectionState !=
-                GatewayStatusConnectionState.error)) {
+    final state = _statusWsService.connectionState;
+    final canShowReconnecting =
+        state != GatewayStatusConnectionState.disconnected &&
+            state != GatewayStatusConnectionState.error &&
+            state != GatewayStatusConnectionState.connected;
+
+    if (canShowReconnecting && (_showReconnectingBanner || _isReconnecting && _showReconnectingBanner)) {
       return ('Reconnecting...', null, true);
     }
 
     final isConnected =
-        _statusWsService.connectionState ==
-            GatewayStatusConnectionState.connected &&
-            !_hasStatusError;
+        state == GatewayStatusConnectionState.connected && !_hasStatusError;
 
     if (isConnected) {
       final msg = _statusMessage;
@@ -249,10 +294,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
 
     if (_hasStatusError ||
-        _statusWsService.connectionState ==
-            GatewayStatusConnectionState.error ||
-        _statusWsService.connectionState ==
-            GatewayStatusConnectionState.disconnected) {
+        state == GatewayStatusConnectionState.error ||
+        state == GatewayStatusConnectionState.disconnected) {
       return ('Disconnected', false, false);
     }
 
