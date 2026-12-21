@@ -106,6 +106,14 @@ class _FakeStatusWebSocketService extends GatewayStatusWebSocketService {
   GatewayStatusConnectionState _fakeState =
       GatewayStatusConnectionState.disconnected;
 
+  int disconnectCalls = 0;
+
+  void Function(GatewayStatusMessage status)? _onStatus;
+  void Function(Object error)? _onError;
+  void Function()? _onDisconnected;
+  void Function()? _onConnected;
+  void Function(int attempt, Duration nextDelay)? _onReconnecting;
+
   @override
   GatewayStatusConnectionState get connectionState => _fakeState;
 
@@ -122,14 +130,46 @@ class _FakeStatusWebSocketService extends GatewayStatusWebSocketService {
     void Function()? onConnected,
     void Function(int attempt, Duration nextDelay)? onReconnecting,
   }) async {
-    _fakeState = GatewayStatusConnectionState.connected;
+    _onStatus = onStatus;
+    _onError = onError;
+    _onDisconnected = onDisconnected;
+    _onConnected = onConnected;
+    _onReconnecting = onReconnecting;
 
+    _fakeState = GatewayStatusConnectionState.connected;
+    onConnected?.call();
     onStatus(GatewayStatusMessage.fromJson({'type': 'status', 'status': 'ok'}));
   }
 
   @override
   Future<void> disconnect() async {
+    disconnectCalls++;
     _fakeState = GatewayStatusConnectionState.disconnected;
+  }
+
+  void emitDisconnected() {
+    _fakeState = GatewayStatusConnectionState.disconnected;
+    _onDisconnected?.call();
+  }
+
+  void emitReconnecting({
+    int attempt = 1,
+    Duration nextDelay = const Duration(seconds: 1),
+  }) {
+    _fakeState = GatewayStatusConnectionState.reconnecting;
+    _onReconnecting?.call(attempt, nextDelay);
+  }
+
+  void emitConnected() {
+    _fakeState = GatewayStatusConnectionState.connected;
+    _onConnected?.call();
+  }
+
+  void emitStatus(String status) {
+    _fakeState = GatewayStatusConnectionState.connected;
+    _onStatus?.call(
+      GatewayStatusMessage.fromJson({'type': 'status', 'status': status}),
+    );
   }
 }
 
@@ -159,12 +199,14 @@ const _rawCanMessage = '''
 ''';
 
 Widget _wrap(
-  ActiveGatewayController controller,
-  CanPortsService service, {
-  _FakeWebSocketService? webSocketService,
-  DateTime Function()? now,
-}) {
+    ActiveGatewayController controller,
+    CanPortsService service, {
+      _FakeWebSocketService? webSocketService,
+      _FakeStatusWebSocketService? statusWebSocketService,
+      DateTime Function()? now,
+    }) {
   final socketService = webSocketService ?? _FakeWebSocketService();
+  final statusService = statusWebSocketService ?? _FakeStatusWebSocketService();
 
   return MultiProvider(
     providers: [
@@ -185,7 +227,7 @@ Widget _wrap(
       home: Scaffold(
         body: DashboardScreen(
           canPortsService: service,
-          statusWebSocketService: _FakeStatusWebSocketService(),
+          statusWebSocketService: statusService,
           now: now,
         ),
       ),
@@ -235,8 +277,8 @@ void main() {
   });
 
   testWidgets('hides gateway address and preserves WebSocket status', (
-    tester,
-  ) async {
+      tester,
+      ) async {
     final controller = ActiveGatewayController()..selectGateway(_gateway);
 
     await tester.pumpWidget(_wrap(controller, _FakeCanPortsService()));
@@ -278,8 +320,8 @@ void main() {
   });
 
   testWidgets('changing the gateway clears the port and loads new ports', (
-    tester,
-  ) async {
+      tester,
+      ) async {
     final controller = ActiveGatewayController()..selectGateway(_gateway);
 
     final service = _FakeCanPortsService();
@@ -305,8 +347,8 @@ void main() {
   });
 
   testWidgets('shows port selection state when no port is selected', (
-    tester,
-  ) async {
+      tester,
+      ) async {
     final controller = ActiveGatewayController()..selectGateway(_gateway);
 
     await tester.pumpWidget(_wrap(controller, _FakeCanPortsService()));
@@ -322,8 +364,8 @@ void main() {
   });
 
   testWidgets('automatically connects when a CAN port is selected', (
-    tester,
-  ) async {
+      tester,
+      ) async {
     final controller = ActiveGatewayController()..selectGateway(_gateway);
 
     final socketService = _FakeWebSocketService();
@@ -380,8 +422,8 @@ void main() {
   });
 
   testWidgets('shows waiting state after successful connection', (
-    tester,
-  ) async {
+      tester,
+      ) async {
     final controller = ActiveGatewayController()..selectGateway(_gateway);
 
     final socketService = _FakeWebSocketService();
@@ -476,8 +518,8 @@ void main() {
   });
 
   testWidgets('changing the CAN port reconnects and clears old signals', (
-    tester,
-  ) async {
+      tester,
+      ) async {
     final controller = ActiveGatewayController()..selectGateway(_gateway);
 
     final socketService = _FakeWebSocketService();
@@ -521,8 +563,8 @@ void main() {
   });
 
   testWidgets('switching visualization does not reconnect the CAN port', (
-    tester,
-  ) async {
+      tester,
+      ) async {
     final controller = ActiveGatewayController()..selectGateway(_gateway);
 
     final socketService = _FakeWebSocketService();
@@ -564,9 +606,10 @@ void main() {
 
     expect(find.text('Engine speed'), findsOneWidget);
   });
+
   testWidgets(
     'shows stale warning when all signals become stale and clears it on new data',
-    (tester) async {
+        (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = 0.8;
 
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -639,7 +682,7 @@ void main() {
 
   testWidgets(
     'shows latest update time only when all received signals are stale',
-    (tester) async {
+        (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = 0.8;
 
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -705,6 +748,72 @@ void main() {
       expect(find.text('Stale data:'), findsNothing);
       expect(find.textContaining('Last updated:'), findsNothing);
       expect(controller.port, isNull);
+    },
+  );
+
+  testWidgets(
+    'transitions from Disconnected to Reconnecting and recovers to Active',
+        (tester) async {
+      final controller = ActiveGatewayController()..selectGateway(_gateway);
+      final statusWs = _FakeStatusWebSocketService();
+
+      await tester.pumpWidget(
+        _wrap(
+          controller,
+          _FakeCanPortsService(),
+          statusWebSocketService: statusWs,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Active'), findsOneWidget);
+
+      statusWs.emitDisconnected();
+      await tester.pump();
+      expect(find.text('Disconnected'), findsOneWidget);
+
+      statusWs.emitReconnecting(
+        attempt: 1,
+        nextDelay: const Duration(seconds: 1),
+      );
+      await tester.pump();
+      expect(find.text('Reconnecting...'), findsOneWidget);
+
+      statusWs.emitConnected();
+      await tester.pump();
+      expect(find.text('Active'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'disconnects status websocket when gateway changes while reconnecting',
+        (tester) async {
+      final controller = ActiveGatewayController()..selectGateway(_gateway);
+      final statusWs = _FakeStatusWebSocketService();
+
+      await tester.pumpWidget(
+        _wrap(
+          controller,
+          _FakeCanPortsService(),
+          statusWebSocketService: statusWs,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      statusWs.emitReconnecting(
+        attempt: 2,
+        nextDelay: const Duration(seconds: 2),
+      );
+      await tester.pump();
+      expect(find.text('Reconnecting...'), findsOneWidget);
+
+      final previousDisconnectCalls = statusWs.disconnectCalls;
+
+      controller.selectGateway(_otherGateway);
+      await tester.pumpAndSettle();
+
+      expect(statusWs.disconnectCalls, greaterThan(previousDisconnectCalls));
+      expect(find.text('Active'), findsOneWidget);
     },
   );
 }
