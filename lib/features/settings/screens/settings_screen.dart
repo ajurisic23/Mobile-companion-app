@@ -8,6 +8,7 @@ import 'package:mobile_companion_app/features/settings/services/mqtt_config_serv
 import 'package:mobile_companion_app/features/settings/widgets/can_config_section.dart';
 import 'package:mobile_companion_app/features/settings/widgets/mqtt_config_section.dart';
 import 'package:provider/provider.dart';
+import 'package:mobile_companion_app/features/notifications/widgets/notification_settings_section.dart';
 
 import '../models/gateway_setting_section.dart';
 import '../widgets/settings_section_card.dart';
@@ -97,6 +98,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: SettingsSectionCard(section: section),
           );
         }),
+        const SizedBox(height: 12),
+        Text('App settings', style: textTheme.titleLarge),
+        const SizedBox(height: 12),
+        const Padding(
+          padding: EdgeInsets.only(bottom: 12),
+          child: NotificationSettingsSection(),
+        ),
       ],
     );
   }
