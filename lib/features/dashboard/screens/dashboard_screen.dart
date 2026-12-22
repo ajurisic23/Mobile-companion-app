@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/widgets/feedback/gateway_indicatorStatus_row.dart'
-    as globalni_status_row;
+as globalni_status_row;
 
 import '../generated/can_module_registry.g.dart';
 import '../../can/state/live_can_controller.dart';
@@ -48,9 +48,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   GatewayInfo? _observedGateway;
   GatewayStatusMessage? _statusMessage;
-  bool _isStatusLoading = false;
-  bool _hasStatusError = false;
-  int _statusRequestId = 0;
   int _canRequestId = 0;
 
   @override
@@ -90,64 +87,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Future<void> _onGatewayChanged(GatewayInfo? gateway) async {
     _canRequestId++;
+    _statusWsService.disconnect();
     await _liveCanController.disconnect();
 
-    if (mounted) {
-      setState(() {
-        _signals = const [];
-        _isConnecting = false;
-        _connectionFailed = false;
-      });
-    }
-
-    await _syncStatusWebSocket(gateway);
-  }
-
-  Future<void> _syncStatusWebSocket(GatewayInfo? gateway) async {
-    final requestId = ++_statusRequestId;
-    await _statusWsService.disconnect();
-
-    if (!mounted || requestId != _statusRequestId) return;
-
-    if (gateway == null) {
-      setState(() {
-        _statusMessage = null;
-        _isStatusLoading = false;
-        _hasStatusError = false;
-      });
-      return;
-    }
+    // The gateway may have changed again while we were waiting.
+    if (!mounted || _observedGateway != gateway) return;
 
     setState(() {
+      _signals = const [];
+      _isConnecting = false;
+      _connectionFailed = false;
       _statusMessage = null;
-      _isStatusLoading = true;
-      _hasStatusError = false;
     });
 
-    await _statusWsService.connect(
+    if (gateway == null) return;
+
+    _statusWsService.connect(
       host: gateway.host,
       port: gateway.port,
+      onStateChanged: () {
+        if (!mounted) return;
+        setState(() {
+          _statusMessage = null;
+        });
+      },
       onStatus: (status) {
-        if (!mounted || requestId != _statusRequestId) return;
+        if (!mounted) return;
         setState(() {
           _statusMessage = status;
-          _isStatusLoading = false;
-          _hasStatusError = false;
-        });
-      },
-      onError: (_) {
-        if (!mounted || requestId != _statusRequestId) return;
-        setState(() {
-          _statusMessage = null;
-          _isStatusLoading = false;
-          _hasStatusError = true;
-        });
-      },
-      onDisconnected: () {
-        if (!mounted || requestId != _statusRequestId) return;
-        setState(() {
-          _statusMessage = null;
-          _isStatusLoading = false;
         });
       },
     );
@@ -155,7 +122,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   void dispose() {
-    _statusRequestId++;
     _canRequestId++;
     _signalsSubscription?.cancel();
     _statusWsService.disconnect();
@@ -192,33 +158,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   (String statusText, bool? isActive, bool isLoading) _resolveStatusRowProps() {
-    if (_isStatusLoading) {
-      return ('Connecting...', null, true);
+    switch (_statusWsService.connectionState) {
+      case GatewayStatusConnectionState.connecting:
+        return ('Connecting...', null, true);
+      case GatewayStatusConnectionState.reconnecting:
+        return ('Reconnecting...', null, true);
+      case GatewayStatusConnectionState.disconnected:
+        return ('Disconnected', false, false);
+      case GatewayStatusConnectionState.connected:
+        final raw = _statusMessage?.status.trim() ?? '';
+        final isActive = const ['', 'ok', 'active'].contains(raw.toLowerCase());
+        return (isActive ? 'Active' : raw, isActive, false);
     }
-
-    if (_hasStatusError ||
-        _statusWsService.connectionState ==
-            GatewayStatusConnectionState.error ||
-        _statusWsService.connectionState ==
-            GatewayStatusConnectionState.disconnected) {
-      return ('Disconnected', false, false);
-    }
-
-    final msg = _statusMessage;
-    if (msg != null) {
-      final raw = msg.status.trim();
-      final String text;
-      if (raw.toLowerCase() == 'ok' || raw.toLowerCase() == 'active') {
-        text = 'Active';
-      } else if (raw.isEmpty) {
-        text = msg.isOk ? 'Active' : 'Inactive';
-      } else {
-        text = raw;
-      }
-      return (text, msg.isOk, false);
-    }
-
-    return ('Inactive', false, false);
   }
 
   @override
