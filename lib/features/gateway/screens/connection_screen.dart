@@ -18,6 +18,7 @@ class ConnectionScreen extends StatefulWidget {
     this.onConnectSaved,
     this.onDeleteSaved,
     this.onUseSimulated,
+    this.simulatorCard,
     this.savedGateways = const [],
     this.initialHost = '',
     this.initialPort = '',
@@ -27,6 +28,7 @@ class ConnectionScreen extends StatefulWidget {
   final Future<void> Function(GatewayInfo gateway)? onConnectSaved;
   final Future<void> Function(GatewayInfo gateway)? onDeleteSaved;
   final Future<void> Function()? onUseSimulated;
+  final Widget? simulatorCard;
   final List<GatewayInfo> savedGateways;
   final String initialHost;
   final String initialPort;
@@ -153,14 +155,15 @@ class _ConnectionScreenState extends State<ConnectionScreen> {
           children: [
             Text('Connect to a CAN gateway', style: textTheme.titleLarge),
             const SizedBox(height: 24),
-            ActionCard(
-              icon: Icons.science_outlined,
-              title: 'Simulated data',
-              subtitle: 'continue without connecting to a real device',
-              onTap: (onUseSimulated == null || _isConnecting)
-                  ? null
-                  : () => _runConnecting(onUseSimulated, showSuccess: false),
-            ),
+            widget.simulatorCard ??
+                ActionCard(
+                  icon: Icons.science_outlined,
+                  title: 'Simulated data',
+                  subtitle: 'continue without connecting to a real machine',
+                  onTap: (onUseSimulated == null || _isConnecting)
+                      ? null
+                      : () => _runConnecting(onUseSimulated, showSuccess: false),
+                ),
             const SizedBox(height: 24),
             Form(
               key: _formKey,

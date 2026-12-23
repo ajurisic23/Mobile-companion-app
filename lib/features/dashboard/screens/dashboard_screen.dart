@@ -6,7 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/widgets/feedback/gateway_indicatorStatus_row.dart'
 as globalni_status_row;
-
+import '../../simulator/widgets/simulated_data_banner.dart';
 import '../generated/can_module_registry.g.dart';
 import '../../can/state/live_can_controller.dart';
 import '../../can/state/live_signal_store.dart';
@@ -90,7 +90,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _statusWsService.disconnect();
     await _liveCanController.disconnect();
 
-    // The gateway may have changed again while we were waiting.
     if (!mounted || _observedGateway != gateway) return;
 
     setState(() {
@@ -252,6 +251,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ],
             ],
 
+            const SimulatedDataBanner(),
             const SizedBox(height: 20),
 
             Expanded(
