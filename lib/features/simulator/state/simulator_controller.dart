@@ -50,7 +50,6 @@ class SimulatorController extends ChangeNotifier {
       _isSupported = true;
     } catch (error) {
       if (_isOutdated(requestId)) return;
-      // Keep the last known status after a temporary network failure.
       if (_isNotFound(error)) {
         _status = null;
         _isSupported = false;
