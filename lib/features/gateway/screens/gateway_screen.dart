@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../simulator/widgets/simulator_card.dart';
 import '../models/gateway_info.dart';
 import '../services/gateway_connection_service.dart';
 import '../services/gateway_repository.dart';
@@ -104,8 +105,12 @@ class _GatewayScreenState extends State<GatewayScreen> {
     await _loadSavedGateways();
   }
 
-  Future<void> _simulateConnect() {
-    return Future<void>.delayed(const Duration(seconds: 2));
+  Future<bool> _ensureConnected() async {
+    if (context.read<ActiveGatewayController>().gateway != null) return true;
+    if (_savedGateways.length != 1) return false;
+
+    await _connectSaved(_savedGateways.single);
+    return true;
   }
 
   @override
@@ -114,7 +119,7 @@ class _GatewayScreenState extends State<GatewayScreen> {
       onConnect: _connect,
       onConnectSaved: _connectSaved,
       onDeleteSaved: _deleteGateway,
-      onUseSimulated: _simulateConnect,
+      simulatorCard: SimulatorCard(ensureConnected: _ensureConnected),
       savedGateways: _savedGateways,
     );
   }
