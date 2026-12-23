@@ -16,7 +16,7 @@ import 'features/alerts/services/alert_event_repository.dart';
 import 'features/alerts/services/in_memory_alert_event_repository.dart';
 import 'features/alerts/services/local_alert_event_repository.dart';
 import 'features/alerts/services/local_alert_rule_repository.dart';
-
+import 'features/simulator/state/simulator_controller.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -97,6 +97,11 @@ class MobileCompanionApp extends StatelessWidget {
             eventRepository:
             alertEventRepository ?? InMemoryAlertEventRepository(),
           )..start(),
+        ),
+        ChangeNotifierProvider(
+          create: (context) => SimulatorController(
+            gatewayController: context.read<ActiveGatewayController>(),
+          ),
         ),
       ],
       child: MaterialApp(
