@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import '../../../core/network/api_client.dart';
 
+typedef CanChannelFactory = WebSocketChannel Function(Uri uri);
 enum GatewayWebSocketStatus {
   disconnected,
   connecting,
@@ -10,6 +11,11 @@ enum GatewayWebSocketStatus {
 }
 
 class GatewayWebSocketService {
+  GatewayWebSocketService({CanChannelFactory? channelFactory})
+    : _channelFactory = channelFactory ?? WebSocketChannel.connect;
+
+  final CanChannelFactory _channelFactory;
+
   WebSocketChannel? _channel;
   StreamSubscription<dynamic>? _subscription;
   GatewayWebSocketStatus _status = GatewayWebSocketStatus.disconnected;
@@ -43,11 +49,11 @@ class GatewayWebSocketService {
     await disconnect();
 
     _status = GatewayWebSocketStatus.connecting;
-
+    WebSocketChannel? channel;
     try {
       final uri = buildUri(host: host, port: port, canPort: canPort);
 
-      final channel = WebSocketChannel.connect(uri);
+      channel = _channelFactory(uri);
       _channel = channel;
 
       await channel.ready;
@@ -74,7 +80,9 @@ class GatewayWebSocketService {
         cancelOnError: true,
       );
     } catch (e) {
-      _cleanup(nextStatus: GatewayWebSocketStatus.error);
+      if (_channel == channel) {
+        _cleanup(nextStatus: GatewayWebSocketStatus.error);
+      }
       rethrow;
     }
   }
@@ -102,13 +110,7 @@ class GatewayWebSocketService {
     final existingChannel = _channel;
     _channel = null;
 
-    if (existingChannel != null) {
-      try {
-        await existingChannel.sink.close();
-      } catch (e) {
-        print('Greška pri zatvaranju WebSocket kanala: $e');
-      }
-    }
+    existingChannel?.sink.close().ignore();
 
     _status = GatewayWebSocketStatus.disconnected;
   }
